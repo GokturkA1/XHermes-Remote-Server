@@ -129,14 +129,17 @@
         <div id="scriptList" class="list"><small style="color:var(--muted)">Önce cihaz seçin</small></div>
         <hr style="border:0;border-top:1px solid var(--outline);margin:16px 0" />
         <strong>Dynamic Libraries (.so)</strong>
-        <div class="row" style="margin-top:8px">
-          <input id="soFileInput" type="file" accept=".so" style="flex:1;min-width:120px" />
-          <select id="soStageSelect">
-            <option value="before_bundle">before_bundle</option>
-            <option value="early">early</option>
-            <option value="after_bundle">after_bundle</option>
-          </select>
-          <button id="uploadSoBtn" class="secondary" disabled>Yükle</button>
+        <div class="list" style="margin-top:8px">
+          <input id="soNameInput" type="text" placeholder="Özel Ad (opsiyonel)" />
+          <input id="soFileInput" type="file" accept=".so" />
+          <div class="row">
+            <select id="soStageSelect" style="flex:1">
+              <option value="before_bundle">before_bundle</option>
+              <option value="early">early</option>
+              <option value="after_bundle">after_bundle</option>
+            </select>
+            <button id="uploadSoBtn" class="secondary" disabled>Yükle</button>
+          </div>
         </div>
         <div id="libList" class="list"><small style="color:var(--muted)">Kütüphane yok</small></div>
       </section>
@@ -172,6 +175,7 @@
     const deviceList = document.getElementById('deviceList');
     const scriptList = document.getElementById('scriptList');
     const libList = document.getElementById('libList');
+    const soNameInput = document.getElementById('soNameInput');
     const soFileInput = document.getElementById('soFileInput');
     const soStageSelect = document.getElementById('soStageSelect');
     const uploadSoBtn = document.getElementById('uploadSoBtn');
@@ -275,12 +279,13 @@
       for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
       const base64Data = btoa(binary);
       const id = 'lib-' + Math.random().toString(36).slice(2, 9);
+      const displayName = (soNameInput.value || '').trim() || file.name;
       try {
         await sendRpc('libs.upload', {
           deviceId: selectedDeviceId,
           lib: {
             id,
-            name: file.name,
+            name: displayName,
             fileName: file.name,
             abi: 'any',
             loadStage: soStageSelect.value,
@@ -288,7 +293,8 @@
           },
           base64Data,
         });
-        log(`.so yüklendi: ${file.name}`);
+        log(`.so yüklendi: ${displayName} (${file.name})`);
+        soNameInput.value = '';
         await selectDevice(selectedDeviceId);
       } catch (e) {
         log(`.so yükleme hatası: ${e.message}`);
