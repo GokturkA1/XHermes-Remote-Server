@@ -51,7 +51,10 @@ export async function createXHermesServer(overrideConfig?: Partial<ServerConfig>
     return { devices: hub.listDevices() };
   });
 
-  const wss = new WebSocketServer({ noServer: true });
+  const wss = new WebSocketServer({
+    noServer: true,
+    maxPayload: 64 * 1024 * 1024, // 64 MB for .so binary uploads
+  });
 
   app.server.on('upgrade', (request, socket, head) => {
     const url = new URL(request.url || '/', `http://${request.headers.host || 'localhost'}`);

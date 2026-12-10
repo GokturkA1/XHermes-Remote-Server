@@ -127,6 +127,18 @@
         <hr style="border:0;border-top:1px solid var(--outline);margin:16px 0" />
         <strong>Betikler</strong>
         <div id="scriptList" class="list"><small style="color:var(--muted)">Önce cihaz seçin</small></div>
+        <hr style="border:0;border-top:1px solid var(--outline);margin:16px 0" />
+        <strong>Dynamic Libraries (.so)</strong>
+        <div class="row" style="margin-top:8px">
+          <input id="soFileInput" type="file" accept=".so" style="flex:1;min-width:120px" />
+          <select id="soStageSelect">
+            <option value="before_bundle">before_bundle</option>
+            <option value="early">early</option>
+            <option value="after_bundle">after_bundle</option>
+          </select>
+          <button id="uploadSoBtn" class="secondary" disabled>Yükle</button>
+        </div>
+        <div id="libList" class="list"><small style="color:var(--muted)">Kütüphane yok</small></div>
       </section>
 
       <section class="card">
@@ -159,6 +171,10 @@
     const refreshBtn = document.getElementById('refreshBtn');
     const deviceList = document.getElementById('deviceList');
     const scriptList = document.getElementById('scriptList');
+    const libList = document.getElementById('libList');
+    const soFileInput = document.getElementById('soFileInput');
+    const soStageSelect = document.getElementById('soStageSelect');
+    const uploadSoBtn = document.getElementById('uploadSoBtn');
     const editorTitle = document.getElementById('editorTitle');
     const codeArea = document.getElementById('codeArea');
     const saveScriptBtn = document.getElementById('saveScriptBtn');
@@ -220,16 +236,64 @@
 
     async function selectDevice(deviceId) {
       selectedDeviceId = deviceId;
+      uploadSoBtn.disabled = false;
       renderDevices();
       try {
-        const res = await sendRpc('scripts.list', { deviceId });
+        const [res, libsRes] = await Promise.all([
+          sendRpc('scripts.list', { deviceId }),
+          sendRpc('libs.list', { deviceId }).catch(() => ({ libs: [] })),
+        ]);
         scripts = res.scripts || [];
         renderScripts();
-        log(`Cihaz betikleri yüklendi (${scripts.length})`);
+        renderLibs(libsRes.libs || []);
+        log(`Cihaz verileri yüklendi (${scripts.length} betik, ${(libsRes.libs || []).length} .so)`);
       } catch (e) {
         log(`Hata: ${e.message}`);
       }
     }
+
+    function renderLibs(libs) {
+      libList.innerHTML = '';
+      if (!libs.length) {
+        libList.innerHTML = '<small style="color:var(--muted)">Kütüphane yok</small>';
+        return;
+      }
+      libs.forEach((l) => {
+        const el = document.createElement('div');
+        el.className = 'item';
+        el.innerHTML = `<strong>${l.name}</strong><small>${l.loadStage} • ABI: ${l.abi}${l.sizeBytes ? ' • ' + (l.sizeBytes / 1024).toFixed(1) + ' KB' : ''}</small>`;
+        libList.appendChild(el);
+      });
+    }
+
+    uploadSoBtn.onclick = async () => {
+      if (!selectedDeviceId || !soFileInput.files || !soFileInput.files[0]) return;
+      const file = soFileInput.files[0];
+      const buf = await file.arrayBuffer();
+      let binary = '';
+      const bytes = new Uint8Array(buf);
+      for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+      const base64Data = btoa(binary);
+      const id = 'lib-' + Math.random().toString(36).slice(2, 9);
+      try {
+        await sendRpc('libs.upload', {
+          deviceId: selectedDeviceId,
+          lib: {
+            id,
+            name: file.name,
+            fileName: file.name,
+            abi: 'any',
+            loadStage: soStageSelect.value,
+            enabled: true,
+          },
+          base64Data,
+        });
+        log(`.so yüklendi: ${file.name}`);
+        await selectDevice(selectedDeviceId);
+      } catch (e) {
+        log(`.so yükleme hatası: ${e.message}`);
+      }
+    };
 
     connectBtn.onclick = () => {
       const token = tokenInput.value.trim();

@@ -1,6 +1,6 @@
 {
   "name": "xhermes-remote-server",
-  "version": "0.6.0",
+  "version": "1.0.0",
   "description": "Remote WebSocket/JSON-RPC (XHMP v1) hub and web dashboard for XHermes",
   "main": "dist/index.js",
   "scripts": {

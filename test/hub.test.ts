@@ -34,6 +34,7 @@ test('XHMP v1 hub routes RPC between client and device and broadcasts events', a
   const deviceScripts = [
     { id: 'pre-1', name: 'Logger', type: 'pre', code: 'console.log("hi");' },
   ];
+  const deviceLibs: any[] = [];
 
   // Connect mock Android device
   const deviceWs = new WebSocket(`${wsBase}/ws/device`);
@@ -61,6 +62,12 @@ test('XHMP v1 hub routes RPC between client and device and broadcasts events', a
       if (idx >= 0) deviceScripts[idx] = sc;
       else deviceScripts.push(sc);
       deviceWs.send(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { ok: true, script: sc } }));
+    } else if (msg.method === 'libs.upload') {
+      const lib = { ...msg.params.lib, sizeBytes: Buffer.from(msg.params.base64Data, 'base64').length };
+      deviceLibs.push(lib);
+      deviceWs.send(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { ok: true, lib } }));
+    } else if (msg.method === 'libs.list') {
+      deviceWs.send(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { libs: deviceLibs, deviceAbi: 'arm64-v8a' } }));
     }
   });
 
@@ -90,6 +97,19 @@ test('XHMP v1 hub routes RPC between client and device and broadcasts events', a
   });
   assert.equal(upsertRes.ok, true);
   assert.equal(deviceScripts[0].code, 'console.log("updated");');
+
+  // Upload and list dynamic library (.so) via hub forwarding
+  const uploadRes = await sendRpc(clientWs, 'c4', 'libs.upload', {
+    deviceId: 'pixel-test-1',
+    lib: { id: 'lib-1', name: 'libhook.so', fileName: 'libhook.so', abi: 'arm64-v8a', loadStage: 'before_bundle', enabled: true },
+    base64Data: Buffer.from('ELF_MOCK_BINARY').toString('base64'),
+  });
+  assert.equal(uploadRes.ok, true);
+  assert.equal(uploadRes.lib.sizeBytes, 15);
+
+  const libsListRes = await sendRpc(clientWs, 'c5', 'libs.list', { deviceId: 'pixel-test-1' });
+  assert.equal(libsListRes.libs.length, 1);
+  assert.equal(libsListRes.libs[0].name, 'libhook.so');
 
   // Unauthorized client should be rejected
   const badWs = new WebSocket(`${wsBase}/ws/client`);
