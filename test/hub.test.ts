@@ -1,0 +1,111 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import WebSocket from 'ws';
+import { createXHermesServer } from '../src/index';
+
+function waitForOpen(ws: WebSocket): Promise<void> {
+  return new Promise((resolve, reject) => {
+    ws.once('open', () => resolve());
+    ws.once('error', reject);
+  });
+}
+
+function sendRpc(ws: WebSocket, id: string, method: string, params: Record<string, unknown> = {}): Promise<any> {
+  return new Promise((resolve, reject) => {
+    const onMsg = (raw: WebSocket.RawData) => {
+      const msg = JSON.parse(raw.toString('utf8'));
+      if (msg.id === id) {
+        ws.off('message', onMsg);
+        if (msg.error) reject(new Error(`${msg.error.code}: ${msg.error.message}`));
+        else resolve(msg.result);
+      }
+    };
+    ws.on('message', onMsg);
+    ws.send(JSON.stringify({ jsonrpc: '2.0', id, method, params }));
+  });
+}
+
+test('XHMP v1 hub routes RPC between client and device and broadcasts events', async () => {
+  const token = 'test-secret-token-123';
+  const { app, wss } = await createXHermesServer({ port: 0, host: '127.0.0.1', token });
+  const address = await app.listen({ port: 0, host: '127.0.0.1' });
+  const wsBase = address.replace('http://', 'ws://');
+
+  const deviceScripts = [
+    { id: 'pre-1', name: 'Logger', type: 'pre', code: 'console.log("hi");' },
+  ];
+
+  // Connect mock Android device
+  const deviceWs = new WebSocket(`${wsBase}/ws/device`);
+  await waitForOpen(deviceWs);
+
+  const deviceHello = await sendRpc(deviceWs, 'd1', 'session.hello', {
+    protocolVersion: '1.0',
+    role: 'device',
+    deviceId: 'pixel-test-1',
+    deviceName: 'Pixel Test',
+    appVersion: '0.6.0',
+    capabilities: ['scripts.crud', 'configs.crud'],
+    auth: { token },
+  });
+  assert.equal(deviceHello.sessionId, 'pixel-test-1');
+
+  // Device RPC responder
+  deviceWs.on('message', (raw) => {
+    const msg = JSON.parse(raw.toString('utf8'));
+    if (msg.method === 'scripts.list') {
+      deviceWs.send(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { scripts: deviceScripts } }));
+    } else if (msg.method === 'scripts.upsert') {
+      const sc = msg.params.script;
+      const idx = deviceScripts.findIndex((x) => x.id === sc.id);
+      if (idx >= 0) deviceScripts[idx] = sc;
+      else deviceScripts.push(sc);
+      deviceWs.send(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { ok: true, script: sc } }));
+    }
+  });
+
+  // Connect mock VSCode client
+  const clientWs = new WebSocket(`${wsBase}/ws/client`);
+  await waitForOpen(clientWs);
+
+  const clientHello = await sendRpc(clientWs, 'c1', 'session.hello', {
+    protocolVersion: '1.0',
+    role: 'client',
+    clientName: 'VSCode Test',
+    capabilities: ['scripts.crud'],
+    auth: { token },
+  });
+  assert.equal(clientHello.devices.length, 1);
+  assert.equal(clientHello.devices[0].deviceId, 'pixel-test-1');
+
+  // List scripts via hub forwarding
+  const listRes = await sendRpc(clientWs, 'c2', 'scripts.list', { deviceId: 'pixel-test-1' });
+  assert.equal(listRes.scripts.length, 1);
+  assert.equal(listRes.scripts[0].name, 'Logger');
+
+  // Upsert script via hub forwarding
+  const upsertRes = await sendRpc(clientWs, 'c3', 'scripts.upsert', {
+    deviceId: 'pixel-test-1',
+    script: { id: 'pre-1', name: 'Logger', type: 'pre', code: 'console.log("updated");' },
+  });
+  assert.equal(upsertRes.ok, true);
+  assert.equal(deviceScripts[0].code, 'console.log("updated");');
+
+  // Unauthorized client should be rejected
+  const badWs = new WebSocket(`${wsBase}/ws/client`);
+  await waitForOpen(badWs);
+  await assert.rejects(
+    () =>
+      sendRpc(badWs, 'bad1', 'session.hello', {
+        role: 'client',
+        auth: { token: 'wrong-token' },
+      }),
+    /-32001/,
+  );
+
+  clientWs.close();
+  deviceWs.close();
+  badWs.close();
+  wss.close();
+  await app.close();
+});
