@@ -1,4 +1,4 @@
-# XHermes-Remote-Server (v1.2.0)
+# XHermes-Remote-Server (v1.3.0)
 
 **XHermes** Android uygulaması ile **XHermes-VSCode** uzantısı, tarayıcı tabanlı **Web Studio** ve **MCP (Model Context Protocol)** AI istemcileri arasında köprü kuran, **XHMP v1 (JSON-RPC 2.0 over WebSocket + REST + MCP)** tabanlı uzak yönetim sunucusu.
 
@@ -11,15 +11,15 @@
   - Masaüstü istemciler (VS Code, Web Studio) `/ws/client` üzerinden bağlanarak cihazlara RPC çağrıları yönlendirir ve canlı olay bildirimleri alır.
 - **Gelişmiş Web Studio & Renkli JS Kod Editörü**:
   - Sözdizimi renklendirmeli, satır numaralı, `Tab` girintili, `Ctrl+S` kısayollu ve hızlı FFI şablon düğmeli çevrimdışı JavaScript editörü.
-  - Betik oluşturma/düzenleme/silme, hedef uygulama ayarlarını canlı açıp kapatma, `.so` kütüphanesi yükleme/yönetme ve canlı olay günlüğü.
+  - Betik oluşturma/düzenleme/silme, hedef uygulama ayarlarını canlı açıp kapatma, `.so` kütüphanesi yükleme/yönetme, **Modüller (Bundle Paketleri)** sekmesinden `.zip`/`.xhermes` paket yükleme/aktif-pasif/silme ve canlı olay günlüğü.
 - **Sabit Auth Token Yönetimi**:
   - `XHERMES_TOKEN` ortam değişkeniyle veya Web Studio içindeki **Ayarlar & MCP** penceresinden (`POST /api/v1/settings/token`) `xhermes-server.config.json` dosyasına kalıcı sabit token tanımlanabilir.
 - **Opsiyonel HTTPS & WSS (TLS) Desteği (Varsayılan Kapalı)**:
   - `ENABLE_HTTPS=true`, `TLS_CERT_PATH` ve `TLS_KEY_PATH` ayarlandığında sunucu otomatik olarak **HTTPS** ve **WSS** modunda başlar.
 - **Yerleşik MCP (Model Context Protocol) Sunucusu (`/mcp`)**:
-  - `ENABLE_MCP=true` (varsayılan açık) ile `POST /mcp` (Streamable HTTP JSON-RPC 2.0, Bearer token korumalı) üzerinden AI istemcilerine 11 hazır araç sunar (`xhermes_list_devices`, `xhermes_list_scripts`, `xhermes_get_script`, `xhermes_upsert_script`, `xhermes_delete_script`, `xhermes_list_configs`, `xhermes_toggle_config`, `xhermes_list_libraries`, `xhermes_upload_library`, `xhermes_list_apps`, `xhermes_get_status`).
+  - `ENABLE_MCP=true` (varsayılan açık) ile `POST /mcp` (Streamable HTTP JSON-RPC 2.0, Bearer token korumalı) üzerinden AI istemcilerine 15 hazır araç sunar (`xhermes_list_devices`, `xhermes_list_scripts`, `xhermes_get_script`, `xhermes_upsert_script`, `xhermes_delete_script`, `xhermes_list_configs`, `xhermes_toggle_config`, `xhermes_list_libraries`, `xhermes_upload_library`, `xhermes_list_bundles`, `xhermes_install_bundle`, `xhermes_toggle_bundle`, `xhermes_delete_bundle`, `xhermes_list_apps`, `xhermes_get_status`).
 - **XHMP v1 Protokolü & 64 MB Payload**:
-  - İsim uzaylı RPC yönlendirme (`devices.*`, `scripts.*`, `configs.*`, `libs.*`, `apps.*`, `status.read`) ve büyük `.so` ikili dosyaları için 64 MB WebSocket limiti.
+  - İsim uzaylı RPC yönlendirme (`devices.*`, `scripts.*`, `configs.*`, `libs.*`, `bundles.*`, `apps.*`, `status.read`) ve büyük `.so` / `.zip` paketleri için 64 MB WebSocket limiti.
 
 ---
 
