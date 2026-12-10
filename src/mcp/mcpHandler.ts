@@ -147,6 +147,53 @@ export const MCP_TOOLS: McpToolDefinition[] = [
       },
     },
   },
+  {
+    name: 'xhermes_list_bundles',
+    description: 'List all installed XHermes bundle modules (.zip/.xhermes) on the connected device.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        deviceId: { type: 'string' },
+      },
+    },
+  },
+  {
+    name: 'xhermes_install_bundle',
+    description: 'Install or update an XHermes bundle (.zip/.xhermes) from base64-encoded ZIP bytes onto the connected device.',
+    inputSchema: {
+      type: 'object',
+      required: ['base64Data'],
+      properties: {
+        deviceId: { type: 'string' },
+        base64Data: { type: 'string', description: 'Base64-encoded .zip or .xhermes bundle archive' },
+      },
+    },
+  },
+  {
+    name: 'xhermes_toggle_bundle',
+    description: 'Enable or disable an installed XHermes bundle module on the connected device.',
+    inputSchema: {
+      type: 'object',
+      required: ['id', 'enabled'],
+      properties: {
+        deviceId: { type: 'string' },
+        id: { type: 'string', description: 'Bundle ID from manifest.json' },
+        enabled: { type: 'boolean' },
+      },
+    },
+  },
+  {
+    name: 'xhermes_delete_bundle',
+    description: 'Uninstall an XHermes bundle module and remove its extracted libraries from the connected device.',
+    inputSchema: {
+      type: 'object',
+      required: ['id'],
+      properties: {
+        deviceId: { type: 'string' },
+        id: { type: 'string' },
+      },
+    },
+  },
 ];
 
 export async function handleMcpJsonRpc(hub: HubManager, body: any): Promise<Record<string, unknown> | null> {
@@ -296,6 +343,14 @@ async function executeMcpTool(hub: HubManager, toolName: string, args: Record<st
     }
     case 'xhermes_list_apps':
       return hub.invokeDevice(deviceId, 'apps.list');
+    case 'xhermes_list_bundles':
+      return hub.invokeDevice(deviceId, 'bundles.list');
+    case 'xhermes_install_bundle':
+      return hub.invokeDevice(deviceId, 'bundles.install', { base64Data: String(args.base64Data) });
+    case 'xhermes_toggle_bundle':
+      return hub.invokeDevice(deviceId, 'bundles.toggle', { id: String(args.id), enabled: Boolean(args.enabled) });
+    case 'xhermes_delete_bundle':
+      return hub.invokeDevice(deviceId, 'bundles.delete', { id: String(args.id) });
     default:
       throw new Error(`Unknown MCP tool: ${toolName}`);
   }

@@ -42,8 +42,9 @@
 
       <div class="tabs">
         <button class="tab-btn active" data-tab="scripts">Betikler</button>
-        <button class="tab-btn" data-tab="configs">Uygulamalar</button>
-        <button class="tab-btn" data-tab="libs">.so Libs</button>
+        <button class="tab-btn" data-tab="bundles">Modüller</button>
+        <button class="tab-btn" data-tab="configs">Uyg.</button>
+        <button class="tab-btn" data-tab="libs">.so</button>
       </div>
 
       <!-- Scripts Tab -->
@@ -60,6 +61,17 @@
         </div>
         <div id="scriptList" class="form-stack">
           <small style="color:var(--dim)">Cihaz seçilmedi</small>
+        </div>
+      </div>
+
+      <!-- Bundles (Modules) Tab -->
+      <div id="tab-bundles" class="sidebar-scroll" style="display:none">
+        <div class="form-stack">
+          <input id="bundleFileInput" type="file" accept=".zip,.xhermes" />
+          <button id="installBundleBtn" class="small" disabled>Paket Yükle (.zip / .xhermes)</button>
+        </div>
+        <div id="bundleList" class="form-stack">
+          <small style="color:var(--dim)">Kurulu modül paketi yok</small>
         </div>
       </div>
 

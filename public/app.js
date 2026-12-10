@@ -7,6 +7,7 @@
   let scripts = [];
   let configs = [];
   let libs = [];
+  let bundles = [];
   let selectedScript = null;
   let isDirty = false;
 
@@ -30,6 +31,9 @@
   const deviceCountBadge = $('deviceCountBadge');
   const deviceList = $('deviceList');
   const scriptList = $('scriptList');
+  const bundleList = $('bundleList');
+  const bundleFileInput = $('bundleFileInput');
+  const installBundleBtn = $('installBundleBtn');
   const configList = $('configList');
   const libList = $('libList');
 
@@ -230,7 +234,7 @@
       document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
       const target = btn.dataset.tab;
-      ['scripts', 'configs', 'libs'].forEach((t) => {
+      ['scripts', 'bundles', 'configs', 'libs'].forEach((t) => {
         $(`tab-${t}`).style.display = t === target ? 'flex' : 'none';
       });
     };
@@ -420,6 +424,45 @@
     });
   }
 
+  function renderBundles() {
+    bundleList.innerHTML = '';
+    if (!bundles.length) {
+      bundleList.innerHTML = '<small style="color:var(--dim)">Kurulu modül paketi yok</small>';
+      return;
+    }
+    bundles.forEach((b) => {
+      const el = document.createElement('div');
+      el.className = 'item-card';
+      el.style.cursor = 'default';
+      const tags = [];
+      if (b.preScript) tags.push('Pre');
+      if (b.postScript) tags.push('Post');
+      if (b.libraries && b.libraries.length) tags.push(`${b.libraries.length} .so`);
+      if (b.settings?.hollowProcess) tags.push('Hollow');
+      if (b.settings?.injectWebView) tags.push('WebView');
+      el.innerHTML = `
+        <div class="title">${escHtml(b.name)} <small style="color:var(--primary)">v${escHtml(b.version)}</small></div>
+        <div class="sub">${escHtml(b.targetPackage)}${tags.length ? ' • ' + tags.join(', ') : ''}</div>
+        <div class="actions">
+          <button class="secondary small" data-act="toggle">${b.enabled ? 'Aktif' : 'Pasif'}</button>
+          <button class="danger small" data-act="delete">Kaldır</button>
+        </div>
+      `;
+      el.querySelector('[data-act="toggle"]').onclick = async () => {
+        await sendRpc('bundles.toggle', { deviceId: selectedDeviceId, id: b.id, enabled: !b.enabled });
+        log(`Modül durumu güncellendi: ${b.name} = ${!b.enabled}`);
+        await selectDevice(selectedDeviceId);
+      };
+      el.querySelector('[data-act="delete"]').onclick = async () => {
+        if (!confirm(`'${b.name}' modülü kaldırılsın mı?`)) return;
+        await sendRpc('bundles.delete', { deviceId: selectedDeviceId, id: b.id });
+        log(`Modül kaldırıldı: ${b.name}`);
+        await selectDevice(selectedDeviceId);
+      };
+      bundleList.appendChild(el);
+    });
+  }
+
   function openScript(sc) {
     selectedScript = sc;
     editorTitle.textContent = sc.name;
@@ -439,28 +482,59 @@
     selectedDeviceId = deviceId;
     createScriptBtn.disabled = false;
     uploadSoBtn.disabled = false;
+    installBundleBtn.disabled = false;
     renderDevices();
     try {
-      const [sRes, cRes, lRes] = await Promise.all([
+      const [sRes, cRes, lRes, bRes] = await Promise.all([
         sendRpc('scripts.list', { deviceId }),
         sendRpc('configs.list', { deviceId }).catch(() => ({ configs: [] })),
         sendRpc('libs.list', { deviceId }).catch(() => ({ libs: [] })),
+        sendRpc('bundles.list', { deviceId }).catch(() => ({ bundles: [] })),
       ]);
       scripts = sRes.scripts || [];
       configs = cRes.configs || [];
       libs = lRes.libs || [];
+      bundles = bRes.bundles || [];
       renderScripts();
+      renderBundles();
       renderConfigs();
       renderLibs();
       if (selectedScript) {
         const refreshed = scripts.find((x) => x.id === selectedScript.id);
         if (refreshed && !isDirty) openScript(refreshed);
       }
-      log(`Senkronize edildi (${scripts.length} betik, ${configs.length} uygulama, ${libs.length} .so)`);
+      log(`Senkronize edildi (${scripts.length} betik, ${bundles.length} modül, ${configs.length} uygulama, ${libs.length} .so)`);
     } catch (e) {
       log(`Hata: ${e.message}`);
     }
   }
+
+  installBundleBtn.onclick = async () => {
+    if (!selectedDeviceId || !bundleFileInput.files || !bundleFileInput.files[0]) {
+      return alert('Önce bir .zip veya .xhermes paket dosyası seçin.');
+    }
+    const file = bundleFileInput.files[0];
+    const buf = await file.arrayBuffer();
+    const bytes = new Uint8Array(buf);
+    if (bytes.length < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4b) {
+      return alert('Geçersiz paket türü: Seçilen dosya geçerli bir ZIP (.zip / .xhermes) arşivi değil.');
+    }
+    let binary = '';
+    for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+    const base64Data = btoa(binary);
+    try {
+      installBundleBtn.disabled = true;
+      const res = await sendRpc('bundles.install', { deviceId: selectedDeviceId, base64Data });
+      log(`Modül kuruldu: ${res.bundle?.name || file.name} (${res.bundle?.targetPackage || ''})`);
+      bundleFileInput.value = '';
+      await selectDevice(selectedDeviceId);
+    } catch (e) {
+      log(`Modül kurulum hatası: ${e.message}`);
+      alert(`Paket Kurulum Hatası:\n${e.message}`);
+    } finally {
+      installBundleBtn.disabled = false;
+    }
+  };
 
   async function saveCurrentScript() {
     if (!selectedDeviceId || !selectedScript) return;
@@ -597,7 +671,10 @@
         renderDevices();
         log(`Cihaz ayrıldı: ${msg.params.deviceId}`);
       } else if (
-        (msg.method === 'scripts.changed' || msg.method === 'configs.changed' || msg.method === 'libs.changed') &&
+        (msg.method === 'scripts.changed' ||
+          msg.method === 'configs.changed' ||
+          msg.method === 'libs.changed' ||
+          msg.method === 'bundles.changed') &&
         msg.params.deviceId === selectedDeviceId
       ) {
         selectDevice(selectedDeviceId);
