@@ -26,6 +26,7 @@ export async function createXHermesServer(overrideConfig?: Partial<ServerConfig>
 
   const app = Fastify({
     logger: false,
+    trustProxy: true,
     ...(httpsOptions ? { https: httpsOptions } : {}),
   });
 
@@ -136,14 +137,23 @@ export async function createXHermesServer(overrideConfig?: Partial<ServerConfig>
 
   const wss = new WebSocketServer({
     noServer: true,
-    maxPayload: 64 * 1024 * 1024, // 64 MB for .so binary uploads
+    perMessageDeflate: false, // Prevents reverse-proxy (ngrok/Cloudflare) + OkHttp deflate 400 handshake issues
+    maxPayload: 64 * 1024 * 1024, // 64 MB for .so & .xhermes binary uploads
   });
 
   app.server.on('upgrade', (request, socket, head) => {
     const scheme = config.enableHttps ? 'https' : 'http';
-    const url = new URL(request.url || '/', `${scheme}://${request.headers.host || 'localhost'}`);
-    const pathname = url.pathname;
-    const queryToken = url.searchParams.get('token') ?? undefined;
+    const rawHost = String(request.headers.host || 'localhost').split(',')[0].trim();
+    let pathname = '/';
+    let queryToken: string | undefined;
+    try {
+      const url = new URL(request.url || '/', `${scheme}://${rawHost || 'localhost'}`);
+      pathname = url.pathname.replace(/\/+$/, '') || '/';
+      queryToken = url.searchParams.get('token') ?? undefined;
+    } catch {
+      const rawPath = String(request.url || '/').split('?')[0];
+      pathname = rawPath.replace(/\/+$/, '') || '/';
+    }
 
     let expectedRole: 'device' | 'client' | undefined;
     if (pathname === '/ws/device') {

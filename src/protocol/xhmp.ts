@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export const XHMP_PROTOCOL_VERSION = '1.0';
-export const XHMP_SERVER_VERSION = '1.3.0';
+export const XHMP_SERVER_VERSION = '1.3.1';
 
 export const XhmpErrorCode = {
   PARSE_ERROR: -32700,

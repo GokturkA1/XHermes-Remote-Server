@@ -635,7 +635,7 @@
           protocolVersion: '1.0',
           role: 'client',
           clientName: 'XHermes Web Studio',
-          capabilities: ['scripts.crud', 'configs.crud', 'libs.crud'],
+          capabilities: ['scripts.crud', 'configs.crud', 'libs.crud', 'bundles.crud'],
           auth: { token },
         });
         statusBadge.textContent = 'Bağlı';
