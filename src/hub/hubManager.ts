@@ -29,17 +29,19 @@ interface ClientSession {
 }
 
 interface PendingForward {
-  clientId: string;
-  clientReqId: JsonRpcId;
+  clientId?: string;
+  clientReqId?: JsonRpcId;
   deviceId: string;
   timer: NodeJS.Timeout;
+  resolve?: (value: unknown) => void;
+  reject?: (err: Error) => void;
 }
 
 export class HubManager {
   private readonly devices = new Map<string, DeviceSession>();
   private readonly clients = new Map<string, ClientSession>();
   private readonly pendingForwards = new Map<string, PendingForward>();
-  private readonly token: string;
+  private token: string;
   private readonly rpcTimeoutMs: number;
   private readonly logger: { info: (msg: string) => void; warn: (msg: string) => void };
 
@@ -54,6 +56,70 @@ export class HubManager {
       info: (m) => console.log(`[XHMP-Hub] ${m}`),
       warn: (m) => console.warn(`[XHMP-Hub] ${m}`),
     };
+  }
+
+  public getToken(): string {
+    return this.token;
+  }
+
+  public setToken(nextToken: string): void {
+    const trimmed = nextToken.trim();
+    if (!trimmed) throw new Error('Token cannot be empty');
+    this.token = trimmed;
+    this.logger.info('Auth token updated dynamically.');
+  }
+
+  public verifyBearer(provided: string): boolean {
+    return this.verifyToken(provided);
+  }
+
+  public invokeDevice<T = any>(
+    deviceId: string | undefined,
+    method: string,
+    params: Record<string, unknown> = {},
+  ): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      const targetDeviceId =
+        deviceId && deviceId.trim().length > 0
+          ? deviceId.trim()
+          : this.devices.size === 1
+            ? Array.from(this.devices.keys())[0]
+            : '';
+
+      if (!targetDeviceId) {
+        reject(
+          new Error(
+            this.devices.size === 0
+              ? 'No Android devices connected'
+              : 'Multiple devices connected; specify deviceId',
+          ),
+        );
+        return;
+      }
+
+      const device = this.devices.get(targetDeviceId);
+      if (!device || device.ws.readyState !== device.ws.OPEN) {
+        reject(new Error(`Target device is offline: ${targetDeviceId}`));
+        return;
+      }
+
+      const forwardId = `int-${crypto.randomBytes(8).toString('hex')}`;
+      const timer = setTimeout(() => {
+        const pending = this.pendingForwards.get(forwardId);
+        if (!pending) return;
+        this.pendingForwards.delete(forwardId);
+        pending.reject?.(new Error(`Device did not respond to '${method}' within ${this.rpcTimeoutMs}ms`));
+      }, this.rpcTimeoutMs);
+
+      this.pendingForwards.set(forwardId, {
+        deviceId: targetDeviceId,
+        timer,
+        resolve: resolve as (v: unknown) => void,
+        reject,
+      });
+
+      this.safeSend(device.ws, makeRequest(forwardId, method, params));
+    });
   }
 
   public listDevices(): DeviceSummary[] {
@@ -343,16 +409,18 @@ export class HubManager {
       const pending = this.pendingForwards.get(forwardId);
       if (!pending) return;
       this.pendingForwards.delete(forwardId);
-      const client = this.clients.get(pending.clientId);
-      if (client) {
-        this.safeSend(
-          client.ws,
-          makeError(
-            pending.clientReqId,
-            XhmpErrorCode.RPC_TIMEOUT,
-            `Device did not respond to '${method}' within ${this.rpcTimeoutMs}ms`,
-          ),
-        );
+      if (pending.clientId && pending.clientReqId !== undefined) {
+        const client = this.clients.get(pending.clientId);
+        if (client) {
+          this.safeSend(
+            client.ws,
+            makeError(
+              pending.clientReqId,
+              XhmpErrorCode.RPC_TIMEOUT,
+              `Device did not respond to '${method}' within ${this.rpcTimeoutMs}ms`,
+            ),
+          );
+        }
       }
     }, this.rpcTimeoutMs);
 
@@ -377,6 +445,16 @@ export class HubManager {
     clearTimeout(pending.timer);
     this.pendingForwards.delete(forwardId);
 
+    if (pending.resolve && pending.reject) {
+      if (error) {
+        pending.reject(new Error(`${error.message} (${error.code})`));
+      } else {
+        pending.resolve(result);
+      }
+      return;
+    }
+
+    if (!pending.clientId || pending.clientReqId === undefined) return;
     const client = this.clients.get(pending.clientId);
     if (!client) return;
 
@@ -392,6 +470,11 @@ export class HubManager {
       if (pending.deviceId !== deviceId) continue;
       clearTimeout(pending.timer);
       this.pendingForwards.delete(forwardId);
+      if (pending.reject) {
+        pending.reject(new Error(reason));
+        continue;
+      }
+      if (!pending.clientId || pending.clientReqId === undefined) continue;
       const client = this.clients.get(pending.clientId);
       if (client) {
         this.safeSend(client.ws, makeError(pending.clientReqId, XhmpErrorCode.DEVICE_OFFLINE, reason));

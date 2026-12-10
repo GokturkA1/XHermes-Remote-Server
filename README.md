@@ -1,24 +1,25 @@
-# XHermes-Remote-Server (v1.1.0)
+# XHermes-Remote-Server (v1.2.0)
 
-**XHermes** Android uygulaması ile **XHermes-VSCode** uzantısı ve tarayıcı tabanlı Web Dashboard arasında köprü kuran, **XHMP v1 (JSON-RPC 2.0 over WebSocket + REST)** tabanlı uzak yönetim sunucusu.
+**XHermes** Android uygulaması ile **XHermes-VSCode** uzantısı, tarayıcı tabanlı **Web Studio** ve **MCP (Model Context Protocol)** AI istemcileri arasında köprü kuran, **XHMP v1 (JSON-RPC 2.0 over WebSocket + REST + MCP)** tabanlı uzak yönetim sunucusu.
 
 ---
 
 ## 📌 Özellikler
 
 - **Relay / Hub Mimarisi**:
-  - Android cihaz sunucuya dışa doğru WebSocket bağlantısı açar (`/ws/device`); böylece telefonda port açmaya gerek kalmadan yerel ağda veya uzak sunucuda çalışır.
-  - Masaüstü istemciler (VS Code, Web Dashboard) `/ws/client` üzerinden bağlanarak cihazlara RPC çağrıları yönlendirir ve canlı olay bildirimleri alır.
-- **XHMP v1 Protokolü (JSON-RPC 2.0 / WebSocket)**:
-  - Token tabanlı kimlik doğrulama ve yetenek müzakeresi (`session.hello`, `session.ping`).
-  - İsim uzaylı RPC yönlendirme: `devices.*`, `scripts.*`, `configs.*`, `libs.*`, `apps.*`, `status.read` (gelecekteki `logs.*`, `runtime.*`, `compiler.*`, `frida.*` alanlarına açık).
-  - Büyük `.so` ikili dosyalarının aktarımı için **64 MB WebSocket payload** limiti ve 60s varsayılan RPC zaman aşımı.
-- **Yerleşik Web Dashboard**:
-  - Sunucu kök adresinde (`http://localhost:8787`) açılan MD3 Dark arayüz üzerinden bağlı cihazları görme, Pre/Post JS betiklerini düzenleyip telefona kaydetme ve isteğe bağlı özel ad vererek `.so` kütüphanesi yükleme.
-- **REST API Uç Noktaları**:
-  - `GET /api/v1/health` — Sunucu sağlığı ve bağlı cihaz/istemci sayısı.
-  - `GET /api/v1/info` — Protokol sürümü ve WebSocket/REST uç noktaları.
-  - `GET /api/v1/devices` — Bearer token korumalı bağlı cihaz listesi.
+  - Android cihaz sunucuya dışa doğru WebSocket bağlantısı açar (`/ws/device`); telefonda port açmaya gerek kalmadan yerel ağda veya uzak sunucuda çalışır.
+  - Masaüstü istemciler (VS Code, Web Studio) `/ws/client` üzerinden bağlanarak cihazlara RPC çağrıları yönlendirir ve canlı olay bildirimleri alır.
+- **Gelişmiş Web Studio & Renkli JS Kod Editörü**:
+  - Sözdizimi renklendirmeli, satır numaralı, `Tab` girintili, `Ctrl+S` kısayollu ve hızlı FFI şablon düğmeli çevrimdışı JavaScript editörü.
+  - Betik oluşturma/düzenleme/silme, hedef uygulama ayarlarını canlı açıp kapatma, `.so` kütüphanesi yükleme/yönetme ve canlı olay günlüğü.
+- **Sabit Auth Token Yönetimi**:
+  - `XHERMES_TOKEN` ortam değişkeniyle veya Web Studio içindeki **Ayarlar & MCP** penceresinden (`POST /api/v1/settings/token`) `xhermes-server.config.json` dosyasına kalıcı sabit token tanımlanabilir.
+- **Opsiyonel HTTPS & WSS (TLS) Desteği (Varsayılan Kapalı)**:
+  - `ENABLE_HTTPS=true`, `TLS_CERT_PATH` ve `TLS_KEY_PATH` ayarlandığında sunucu otomatik olarak **HTTPS** ve **WSS** modunda başlar.
+- **Yerleşik MCP (Model Context Protocol) Sunucusu (`/mcp`)**:
+  - `ENABLE_MCP=true` (varsayılan açık) ile `POST /mcp` (Streamable HTTP JSON-RPC 2.0, Bearer token korumalı) üzerinden AI istemcilerine 11 hazır araç sunar (`xhermes_list_devices`, `xhermes_list_scripts`, `xhermes_get_script`, `xhermes_upsert_script`, `xhermes_delete_script`, `xhermes_list_configs`, `xhermes_toggle_config`, `xhermes_list_libraries`, `xhermes_upload_library`, `xhermes_list_apps`, `xhermes_get_status`).
+- **XHMP v1 Protokolü & 64 MB Payload**:
+  - İsim uzaylı RPC yönlendirme (`devices.*`, `scripts.*`, `configs.*`, `libs.*`, `apps.*`, `status.read`) ve büyük `.so` ikili dosyaları için 64 MB WebSocket limiti.
 
 ---
 

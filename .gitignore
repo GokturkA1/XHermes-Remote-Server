@@ -4,6 +4,7 @@ build/
 coverage/
 .env
 .env.*
+xhermes-server.config.json
 *.log
 .DS_Store
 Thumbs.db

@@ -111,6 +111,42 @@ test('XHMP v1 hub routes RPC between client and device and broadcasts events', a
   assert.equal(libsListRes.libs.length, 1);
   assert.equal(libsListRes.libs[0].name, 'libhook.so');
 
+  // Verify MCP endpoint (initialize, tools/list, tools/call)
+  const mcpUnauth = await fetch(`${address}/mcp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize' }),
+  });
+  assert.equal(mcpUnauth.status, 401);
+
+  const mcpInit = await fetch(`${address}/mcp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize' }),
+  }).then((r) => r.json() as Promise<any>);
+  assert.equal(mcpInit.result.serverInfo.name, 'xhermes-remote-server');
+
+  const mcpTools = await fetch(`${address}/mcp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }),
+  }).then((r) => r.json() as Promise<any>);
+  assert.ok(mcpTools.result.tools.some((t: any) => t.name === 'xhermes_upsert_script'));
+
+  const mcpCall = await fetch(`${address}/mcp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 3,
+      method: 'tools/call',
+      params: { name: 'xhermes_list_scripts', arguments: { deviceId: 'pixel-test-1' } },
+    }),
+  }).then((r) => r.json() as Promise<any>);
+  assert.equal(mcpCall.result.isError, false);
+  const parsedScripts = JSON.parse(mcpCall.result.content[0].text);
+  assert.equal(parsedScripts.scripts.length, 1);
+
   // Unauthorized client should be rejected
   const badWs = new WebSocket(`${wsBase}/ws/client`);
   await waitForOpen(badWs);

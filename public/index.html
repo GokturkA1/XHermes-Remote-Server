@@ -3,134 +3,78 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>XHermes Remote Hub</title>
-  <style>
-    :root {
-      --bg: #0F0D13;
-      --surface: #1D1B20;
-      --surface-high: #2B2930;
-      --primary: #D0BCFF;
-      --on-primary: #381E72;
-      --primary-container: #4F378B;
-      --text: #E6E0E9;
-      --muted: #CAC4D0;
-      --outline: #49454F;
-      --success: #A8DAB5;
-      --error: #F2B8B5;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      min-height: 100vh;
-    }
-    header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 16px 24px;
-      background: var(--surface);
-      border-bottom: 1px solid var(--outline);
-    }
-    header h1 { margin: 0; font-size: 18px; color: var(--primary); }
-    .badge {
-      padding: 4px 10px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 600;
-      background: var(--surface-high);
-      color: var(--muted);
-    }
-    .badge.ok { background: #1B5E20; color: var(--success); }
-    .badge.err { background: #8C1D18; color: var(--error); }
-    main { max-width: 1120px; margin: 24px auto; padding: 0 20px; display: grid; gap: 20px; }
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--outline);
-      border-radius: 14px;
-      padding: 18px;
-    }
-    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-    input, textarea, select {
-      background: var(--bg);
-      color: var(--text);
-      border: 1px solid var(--outline);
-      border-radius: 8px;
-      padding: 9px 12px;
-      font-size: 13px;
-    }
-    input[type="text"], input[type="password"] { flex: 1; min-width: 220px; }
-    textarea {
-      width: 100%;
-      min-height: 260px;
-      font-family: "JetBrains Mono", "Fira Code", Consolas, monospace;
-      line-height: 1.5;
-      resize: vertical;
-    }
-    button {
-      background: var(--primary);
-      color: var(--on-primary);
-      border: none;
-      border-radius: 8px;
-      padding: 9px 16px;
-      font-weight: 600;
-      font-size: 13px;
-      cursor: pointer;
-    }
-    button.secondary { background: var(--surface-high); color: var(--text); }
-    button:disabled { opacity: 0.45; cursor: not-allowed; }
-    .grid { display: grid; grid-template-columns: 300px 1fr; gap: 20px; }
-    @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
-    .list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
-    .item {
-      padding: 10px 12px;
-      border-radius: 10px;
-      background: var(--surface-high);
-      cursor: pointer;
-      border: 1px solid transparent;
-    }
-    .item.active { border-color: var(--primary); background: var(--primary-container); }
-    .item small { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
-    .log {
-      font-family: Consolas, monospace;
-      font-size: 12px;
-      color: var(--muted);
-      max-height: 150px;
-      overflow-y: auto;
-      background: var(--bg);
-      padding: 10px;
-      border-radius: 8px;
-      border: 1px solid var(--outline);
-    }
-  </style>
+  <title>XHermes Remote Studio (XHMP v1 + MCP)</title>
+  <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <header>
-    <h1>XHermes Remote Hub (XHMP v1)</h1>
-    <span id="statusBadge" class="badge">Bağlı Değil</span>
-  </header>
-  <main>
-    <section class="card">
-      <div class="row">
-        <input id="tokenInput" type="password" placeholder="XHermes Auth Token" />
-        <button id="connectBtn">Bağlan</button>
-        <button id="refreshBtn" class="secondary" disabled>Yenile</button>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo">XH</div>
+      <div>
+        <h1>XHermes Remote Studio</h1>
+        <small id="serverInfoSubtitle">XHMP v1 • MCP Ready</small>
       </div>
-    </section>
+    </div>
 
-    <div class="grid">
-      <section class="card">
-        <strong>Bağlı Cihazlar</strong>
-        <div id="deviceList" class="list"><small style="color:var(--muted)">Cihaz yok</small></div>
-        <hr style="border:0;border-top:1px solid var(--outline);margin:16px 0" />
-        <strong>Betikler</strong>
-        <div id="scriptList" class="list"><small style="color:var(--muted)">Önce cihaz seçin</small></div>
-        <hr style="border:0;border-top:1px solid var(--outline);margin:16px 0" />
-        <strong>Dynamic Libraries (.so)</strong>
-        <div class="list" style="margin-top:8px">
+    <div class="auth-bar">
+      <span id="tlsBadge" class="pill">HTTP/WS</span>
+      <span id="mcpBadge" class="pill info">MCP</span>
+      <span id="statusBadge" class="pill">Bağlı Değil</span>
+      <input id="tokenInput" type="password" placeholder="XHERMES_TOKEN" style="width:190px" />
+      <button id="connectBtn">Bağlan</button>
+      <button id="refreshBtn" class="secondary" disabled>Yenile</button>
+      <button id="settingsBtn" class="secondary">Ayarlar &amp; MCP</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <!-- Left Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-section">
+        <div class="section-title">
+          <span>Bağlı Cihazlar</span>
+          <span id="deviceCountBadge">0</span>
+        </div>
+        <div id="deviceList" class="form-stack" style="margin-bottom:0">
+          <small style="color:var(--dim)">Önce sunucuya bağlanın</small>
+        </div>
+      </div>
+
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="scripts">Betikler</button>
+        <button class="tab-btn" data-tab="configs">Uygulamalar</button>
+        <button class="tab-btn" data-tab="libs">.so Libs</button>
+      </div>
+
+      <!-- Scripts Tab -->
+      <div id="tab-scripts" class="sidebar-scroll">
+        <div class="form-stack">
+          <input id="newScriptNameInput" type="text" placeholder="Yeni script adı..." />
+          <div class="row">
+            <select id="newScriptTypeSelect" style="flex:1">
+              <option value="pre">Pre-Script (Öncül)</option>
+              <option value="post">Post-Script (Ardıl)</option>
+            </select>
+            <button id="createScriptBtn" class="small" disabled>+ Oluştur</button>
+          </div>
+        </div>
+        <div id="scriptList" class="form-stack">
+          <small style="color:var(--dim)">Cihaz seçilmedi</small>
+        </div>
+      </div>
+
+      <!-- Target Apps Tab -->
+      <div id="tab-configs" class="sidebar-scroll" style="display:none">
+        <div id="configList" class="form-stack">
+          <small style="color:var(--dim)">Cihaz seçilmedi</small>
+        </div>
+      </div>
+
+      <!-- Dynamic Libraries Tab -->
+      <div id="tab-libs" class="sidebar-scroll" style="display:none">
+        <div class="form-stack">
           <input id="soNameInput" type="text" placeholder="Özel Ad (opsiyonel)" />
+          <input id="soExportInput" type="text" placeholder="Hermes Export (opsiyonel)" />
           <input id="soFileInput" type="file" accept=".so" />
           <div class="row">
             <select id="soStageSelect" style="flex:1">
@@ -138,249 +82,118 @@
               <option value="early">early</option>
               <option value="after_bundle">after_bundle</option>
             </select>
-            <button id="uploadSoBtn" class="secondary" disabled>Yükle</button>
+            <select id="soAbiSelect">
+              <option value="any">any</option>
+              <option value="arm64-v8a">arm64-v8a</option>
+              <option value="armeabi-v7a">armeabi-v7a</option>
+              <option value="x86_64">x86_64</option>
+            </select>
           </div>
+          <button id="uploadSoBtn" class="small" disabled>.so Yükle</button>
         </div>
-        <div id="libList" class="list"><small style="color:var(--muted)">Kütüphane yok</small></div>
-      </section>
+        <div id="libList" class="form-stack">
+          <small style="color:var(--dim)">Kütüphane yok</small>
+        </div>
+      </div>
+    </aside>
 
-      <section class="card">
-        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+    <!-- Main Editor Pane -->
+    <section class="editor-pane">
+      <div class="editor-toolbar">
+        <div class="editor-meta">
           <strong id="editorTitle">Betik Seçilmedi</strong>
-          <button id="saveScriptBtn" disabled>Telefona Kaydet</button>
+          <span id="editorTypePill" class="pill" style="display:none">PRE</span>
+          <span id="dirtyDot" class="dirty-dot">● Kaydedilmedi</span>
         </div>
-        <textarea id="codeArea" placeholder="// Düzenlemek için soldan bir betik seçin" disabled></textarea>
-      </section>
-    </div>
+        <div class="row">
+          <button id="deleteScriptBtn" class="danger small" style="display:none">Sil</button>
+          <button id="saveScriptBtn" disabled>Telefona Kaydet (Ctrl+S)</button>
+        </div>
+      </div>
 
-    <section class="card">
-      <strong>Olay Günlüğü</strong>
-      <div id="logBox" class="log" style="margin-top:8px"></div>
+      <div class="snippet-bar">
+        <span style="font-size:11px;color:var(--dim)">Hızlı Ekle:</span>
+        <button class="snippet-btn" data-snippet="globalThis.__XHermes">__XHermes</button>
+        <button class="snippet-btn" data-snippet='const fn = globalThis.__XHermes.bind("libsum.so", "sum", "i32", ["i32", "i32"]);\nconst res = await fn(3, 5);\nconsole.log(res);'>FFI bind()</button>
+        <button class="snippet-btn" data-snippet='await globalThis.__XHermes.hasSymbol("libsum.so", "sum");'>hasSymbol()</button>
+        <button class="snippet-btn" data-snippet='console.log("[XHermes]", );'>console.log()</button>
+        <button class="snippet-btn" data-snippet="(async function() {\n  \n})();">async IIFE</button>
+      </div>
+
+      <div class="code-shell">
+        <div id="gutter" class="gutter">1</div>
+        <div class="code-stage">
+          <pre id="codeHighlight" class="code-highlight" aria-hidden="true"></pre>
+          <textarea
+            id="codeInput"
+            class="code-input"
+            spellcheck="false"
+            autocapitalize="off"
+            autocomplete="off"
+            autocorrect="off"
+            placeholder="// Düzenlemek için soldan bir betik seçin veya yeni oluşturun"
+            disabled
+          ></textarea>
+        </div>
+      </div>
+
+      <div class="editor-statusbar">
+        <span id="cursorStatus">Satır 1, Sütun 1</span>
+        <span id="fileSizeStatus">0 satır • 0.0 KB • JavaScript</span>
+      </div>
+
+      <div class="console-drawer">
+        <div class="console-header">
+          <span>CANLI OLAY GÜNLÜĞÜ</span>
+          <button id="clearLogBtn" class="secondary small">Temizle</button>
+        </div>
+        <div id="logBox" class="console-body"></div>
+      </div>
     </section>
-  </main>
+  </div>
 
-  <script>
-    let ws = null;
-    let reqSeq = 1;
-    const pending = new Map();
-    let devices = [];
-    let selectedDeviceId = null;
-    let scripts = [];
-    let selectedScript = null;
+  <!-- Settings & MCP Modal -->
+  <div id="settingsModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="row" style="justify-content:space-between">
+        <h2>Sunucu Ayarları, TLS &amp; MCP</h2>
+        <button id="closeModalBtn" class="secondary small">Kapat</button>
+      </div>
 
-    const statusBadge = document.getElementById('statusBadge');
-    const tokenInput = document.getElementById('tokenInput');
-    const connectBtn = document.getElementById('connectBtn');
-    const refreshBtn = document.getElementById('refreshBtn');
-    const deviceList = document.getElementById('deviceList');
-    const scriptList = document.getElementById('scriptList');
-    const libList = document.getElementById('libList');
-    const soNameInput = document.getElementById('soNameInput');
-    const soFileInput = document.getElementById('soFileInput');
-    const soStageSelect = document.getElementById('soStageSelect');
-    const uploadSoBtn = document.getElementById('uploadSoBtn');
-    const editorTitle = document.getElementById('editorTitle');
-    const codeArea = document.getElementById('codeArea');
-    const saveScriptBtn = document.getElementById('saveScriptBtn');
-    const logBox = document.getElementById('logBox');
+      <div>
+        <div class="section-title">Sabit Auth Token Ayarla</div>
+        <p style="margin:0 0 8px;font-size:12px;color:var(--muted)">
+          Belirlenen token <code>xhermes-server.config.json</code> dosyasına kaydedilir ve sunucu yeniden başlatıldığında sabit kalır.
+        </p>
+        <div class="row">
+          <input id="fixedTokenInput" type="text" placeholder="Yeni sabit token (en az 6 karakter)" style="flex:1" />
+          <button id="saveFixedTokenBtn">Sabit Token Kaydet</button>
+        </div>
+      </div>
 
-    tokenInput.value = localStorage.getItem('xhermes_token') || '';
+      <div>
+        <div class="section-title">HTTPS / WSS (TLS) Yapılandırması</div>
+        <p style="margin:0 0 8px;font-size:12px;color:var(--muted)">
+          TLS varsayılan olarak kapalıdır (<code>ENABLE_HTTPS=false</code>). Etkinleştirmek için ortam değişkenlerini ayarlayıp sunucuyu yeniden başlatın:
+        </p>
+        <pre class="code-box">ENABLE_HTTPS=true
+TLS_CERT_PATH=./certs/fullchain.pem
+TLS_KEY_PATH=./certs/privkey.pem</pre>
+      </div>
 
-    function log(msg) {
-      const div = document.createElement('div');
-      div.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
-      logBox.prepend(div);
-    }
+      <div>
+        <div class="section-title">MCP (Model Context Protocol) İstemci Yapılandırması</div>
+        <p style="margin:0 0 8px;font-size:12px;color:var(--muted)">
+          AI istemcilerinizi (Antigravity, Claude, Cursor vb.) doğrudan bu sunucunun <code>/mcp</code> ucuna bağlayabilirsiniz:
+        </p>
+        <pre id="mcpSnippetBox" class="code-box"></pre>
+        <div class="row" style="margin-top:8px">
+          <button id="copyMcpBtn" class="secondary small">MCP JSON Kopyala</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
-    function sendRpc(method, params = {}) {
-      return new Promise((resolve, reject) => {
-        if (!ws || ws.readyState !== WebSocket.OPEN) return reject(new Error('Not connected'));
-        const id = `web-${reqSeq++}`;
-        pending.set(id, { resolve, reject });
-        ws.send(JSON.stringify({ jsonrpc: '2.0', id, method, params }));
-      });
-    }
-
-    function renderDevices() {
-      deviceList.innerHTML = '';
-      if (!devices.length) {
-        deviceList.innerHTML = '<small style="color:var(--muted)">Bağlı Android cihaz yok</small>';
-        return;
-      }
-      devices.forEach((d) => {
-        const el = document.createElement('div');
-        el.className = 'item' + (d.deviceId === selectedDeviceId ? ' active' : '');
-        el.innerHTML = `<strong>${d.deviceName}</strong><small>${d.deviceId} • v${d.appVersion}</small>`;
-        el.onclick = () => selectDevice(d.deviceId);
-        deviceList.appendChild(el);
-      });
-    }
-
-    function renderScripts() {
-      scriptList.innerHTML = '';
-      if (!scripts.length) {
-        scriptList.innerHTML = '<small style="color:var(--muted)">Betik bulunamadı</small>';
-        return;
-      }
-      scripts.forEach((sc) => {
-        const el = document.createElement('div');
-        el.className = 'item' + (selectedScript && sc.id === selectedScript.id ? ' active' : '');
-        el.innerHTML = `<strong>${sc.name}</strong><small>${sc.type.toUpperCase()} • ${sc.id}</small>`;
-        el.onclick = () => {
-          selectedScript = sc;
-          editorTitle.textContent = `${sc.name} (${sc.type.toUpperCase()})`;
-          codeArea.value = sc.code || '';
-          codeArea.disabled = false;
-          saveScriptBtn.disabled = false;
-          renderScripts();
-        };
-        scriptList.appendChild(el);
-      });
-    }
-
-    async function selectDevice(deviceId) {
-      selectedDeviceId = deviceId;
-      uploadSoBtn.disabled = false;
-      renderDevices();
-      try {
-        const [res, libsRes] = await Promise.all([
-          sendRpc('scripts.list', { deviceId }),
-          sendRpc('libs.list', { deviceId }).catch(() => ({ libs: [] })),
-        ]);
-        scripts = res.scripts || [];
-        renderScripts();
-        renderLibs(libsRes.libs || []);
-        log(`Cihaz verileri yüklendi (${scripts.length} betik, ${(libsRes.libs || []).length} .so)`);
-      } catch (e) {
-        log(`Hata: ${e.message}`);
-      }
-    }
-
-    function renderLibs(libs) {
-      libList.innerHTML = '';
-      if (!libs.length) {
-        libList.innerHTML = '<small style="color:var(--muted)">Kütüphane yok</small>';
-        return;
-      }
-      libs.forEach((l) => {
-        const el = document.createElement('div');
-        el.className = 'item';
-        el.innerHTML = `<strong>${l.name}</strong><small>${l.loadStage} • ABI: ${l.abi}${l.sizeBytes ? ' • ' + (l.sizeBytes / 1024).toFixed(1) + ' KB' : ''}</small>`;
-        libList.appendChild(el);
-      });
-    }
-
-    uploadSoBtn.onclick = async () => {
-      if (!selectedDeviceId || !soFileInput.files || !soFileInput.files[0]) return;
-      const file = soFileInput.files[0];
-      const buf = await file.arrayBuffer();
-      let binary = '';
-      const bytes = new Uint8Array(buf);
-      for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-      const base64Data = btoa(binary);
-      const id = 'lib-' + Math.random().toString(36).slice(2, 9);
-      const displayName = (soNameInput.value || '').trim() || file.name;
-      try {
-        await sendRpc('libs.upload', {
-          deviceId: selectedDeviceId,
-          lib: {
-            id,
-            name: displayName,
-            fileName: file.name,
-            abi: 'any',
-            loadStage: soStageSelect.value,
-            enabled: true,
-          },
-          base64Data,
-        });
-        log(`.so yüklendi: ${displayName} (${file.name})`);
-        soNameInput.value = '';
-        await selectDevice(selectedDeviceId);
-      } catch (e) {
-        log(`.so yükleme hatası: ${e.message}`);
-      }
-    };
-
-    connectBtn.onclick = () => {
-      const token = tokenInput.value.trim();
-      if (!token) return alert('Token girin.');
-      localStorage.setItem('xhermes_token', token);
-      if (ws) ws.close();
-
-      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-      ws = new WebSocket(`${proto}//${location.host}/ws/client`);
-
-      ws.onopen = async () => {
-        try {
-          const hello = await sendRpc('session.hello', {
-            protocolVersion: '1.0',
-            role: 'client',
-            clientName: 'XHermes Web Dashboard',
-            capabilities: ['scripts.crud', 'configs.crud'],
-            auth: { token },
-          });
-          statusBadge.textContent = 'Bağlı';
-          statusBadge.className = 'badge ok';
-          refreshBtn.disabled = false;
-          devices = hello.devices || [];
-          renderDevices();
-          log(`Hub bağlantısı başarılı (${devices.length} cihaz)`);
-          if (devices.length === 1) selectDevice(devices[0].deviceId);
-        } catch (e) {
-          statusBadge.textContent = 'Yetkisiz';
-          statusBadge.className = 'badge err';
-          log(`Kimlik doğrulama hatası: ${e.message}`);
-        }
-      };
-
-      ws.onmessage = (ev) => {
-        const msg = JSON.parse(ev.data);
-        if (msg.id && pending.has(msg.id)) {
-          const p = pending.get(msg.id);
-          pending.delete(msg.id);
-          if (msg.error) p.reject(new Error(msg.error.message));
-          else p.resolve(msg.result);
-          return;
-        }
-        if (msg.method === 'devices.connected') {
-          devices = devices.filter((d) => d.deviceId !== msg.params.device.deviceId).concat(msg.params.device);
-          renderDevices();
-          log(`Cihaz bağlandı: ${msg.params.device.deviceName}`);
-        } else if (msg.method === 'devices.disconnected') {
-          devices = devices.filter((d) => d.deviceId !== msg.params.deviceId);
-          renderDevices();
-          log(`Cihaz ayrıldı: ${msg.params.deviceId}`);
-        } else if (msg.method === 'scripts.changed' && msg.params.deviceId === selectedDeviceId) {
-          selectDevice(selectedDeviceId);
-        }
-      };
-
-      ws.onclose = () => {
-        statusBadge.textContent = 'Bağlı Değil';
-        statusBadge.className = 'badge';
-        refreshBtn.disabled = true;
-      };
-    };
-
-    refreshBtn.onclick = async () => {
-      const res = await sendRpc('devices.list');
-      devices = res.devices || [];
-      renderDevices();
-      if (selectedDeviceId) await selectDevice(selectedDeviceId);
-    };
-
-    saveScriptBtn.onclick = async () => {
-      if (!selectedDeviceId || !selectedScript) return;
-      try {
-        await sendRpc('scripts.upsert', {
-          deviceId: selectedDeviceId,
-          script: { ...selectedScript, code: codeArea.value },
-        });
-        log(`Betik telefona kaydedildi: ${selectedScript.name}`);
-      } catch (e) {
-        log(`Kaydetme hatası: ${e.message}`);
-      }
-    };
-  </script>
+  <script src="/app.js"></script>
 </body>
 </html>
