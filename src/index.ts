@@ -9,7 +9,8 @@ import { handleMcpJsonRpc, MCP_PROTOCOL_VERSION, MCP_TOOLS } from './mcp/mcpHand
 import { XHMP_PROTOCOL_VERSION, XHMP_SERVER_VERSION } from './protocol/xhmp';
 
 export async function createXHermesServer(overrideConfig?: Partial<ServerConfig>) {
-  const config: ServerConfig = { ...loadConfig(), ...overrideConfig };
+  const baseConfig = loadConfig(overrideConfig?.configFilePath);
+  const config: ServerConfig = { ...baseConfig, ...overrideConfig };
 
   // Optional HTTPS / WSS TLS support (disabled by default)
   let httpsOptions: { cert: Buffer; key: Buffer; passphrase?: string } | undefined;
@@ -173,8 +174,9 @@ export async function createXHermesServer(overrideConfig?: Partial<ServerConfig>
   return { app, hub, config, wss };
 }
 
-async function main() {
-  const { app, config } = await createXHermesServer();
+export async function startXHermesServer(overrideConfig?: Partial<ServerConfig>) {
+  const server = await createXHermesServer(overrideConfig);
+  const { app, config } = server;
   await app.listen({ port: config.port, host: config.host });
 
   const httpScheme = config.enableHttps ? 'https' : 'http';
@@ -188,11 +190,14 @@ async function main() {
   console.log(`  MCP Endpoint  : ${config.enableMcp ? `${httpScheme}://${config.host}:${config.port}/mcp` : 'Disabled'}`);
   console.log(`  TLS (HTTPS/WSS): ${config.enableHttps ? 'Enabled' : 'Disabled (default)'}`);
   console.log(`  Auth Token    : ${config.token} (source: ${config.tokenSource})`);
+  console.log(`  Config File   : ${config.configFilePath}`);
   console.log('======================================================');
+
+  return server;
 }
 
 if (require.main === module) {
-  main().catch((err) => {
+  startXHermesServer().catch((err) => {
     console.error('Failed to start XHermes Remote Server:', err);
     process.exit(1);
   });

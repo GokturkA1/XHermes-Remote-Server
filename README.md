@@ -1,4 +1,4 @@
-# XHermes-Remote-Server (v1.3.1)
+# XHermes-Remote-Server (v1.4.0)
 
 **XHermes** Android uygulaması ile **XHermes-VSCode** uzantısı, tarayıcı tabanlı **Web Studio** ve **MCP (Model Context Protocol)** AI istemcileri arasında köprü kuran, **XHMP v1 (JSON-RPC 2.0 over WebSocket + REST + MCP)** tabanlı uzak yönetim sunucusu.
 
@@ -26,9 +26,37 @@
 ## 🚀 Kurulum ve Çalıştırma
 
 ### Gereksinimler
-- Node.js `v22+`
+- Node.js `v20+` (önerilen: `v22+`)
 
-### Başlatma
+### Global CLI Paketi ile (Önerilen)
+```bash
+npm install -g xhermes-remote-server
+
+# Sunucuyu başlat
+xhermes-server
+# veya
+xhermes-remote-server --port 8787 --token my-secret-token --save-token
+```
+
+Kurulum yapmadan doğrudan `npx` ile de çalıştırabilirsiniz:
+```bash
+npx xhermes-remote-server
+```
+
+### CLI Parametreleri
+| Parametre | Açıklama |
+| :--- | :--- |
+| `-p, --port <port>` | HTTP/WS portu (varsayılan: `8787`) |
+| `-H, --host <host>` | Dinlenecek ağ arayüzü (varsayılan: `0.0.0.0`) |
+| `-t, --token <token>` | Cihaz, Web Studio, VS Code ve MCP erişim token'ı |
+| `--save-token` | `--token` ile verilen sabit token'ı ayar dosyasına kalıcı yazar |
+| `-c, --config <path>` | Kalıcı ayar JSON dosyası yolu (varsayılan: `~/.xhermes/server.config.json`) |
+| `--https --cert <p> --key <p>` | Opsiyonel HTTPS / WSS TLS modunu etkinleştirir |
+| `--no-mcp` | Yerleşik `/mcp` ucunu kapatır |
+| `--rpc-timeout <ms>` | Cihaz RPC zaman aşımı (varsayılan: `60000`) |
+| `-v, --version` / `-h, --help` | Sürüm / yardım çıktısı |
+
+### Kaynak Koddan Çalıştırma
 ```bash
 npm install
 npm run dev

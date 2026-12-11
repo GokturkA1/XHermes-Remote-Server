@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 export interface PersistedServerSettings {
@@ -14,7 +15,7 @@ export interface ServerConfig {
   port: number;
   host: string;
   token: string;
-  tokenSource: 'env' | 'config' | 'generated';
+  tokenSource: 'cli' | 'env' | 'config' | 'generated';
   rpcTimeoutMs: number;
   enableHttps: boolean;
   tlsCertPath: string;
@@ -24,9 +25,19 @@ export interface ServerConfig {
   configFilePath: string;
 }
 
-const DEFAULT_CONFIG_FILE = path.resolve(process.cwd(), 'xhermes-server.config.json');
+export function resolveDefaultConfigPath(): string {
+  const envPath = (process.env.XHERMES_CONFIG_PATH || '').trim();
+  if (envPath) {
+    return path.resolve(envPath);
+  }
+  const cwdConfig = path.resolve(process.cwd(), 'xhermes-server.config.json');
+  if (fs.existsSync(cwdConfig)) {
+    return cwdConfig;
+  }
+  return path.join(os.homedir(), '.xhermes', 'server.config.json');
+}
 
-export function readPersistedSettings(configFilePath = DEFAULT_CONFIG_FILE): PersistedServerSettings {
+export function readPersistedSettings(configFilePath = resolveDefaultConfigPath()): PersistedServerSettings {
   try {
     if (!fs.existsSync(configFilePath)) return {};
     const raw = fs.readFileSync(configFilePath, 'utf8');
@@ -39,15 +50,19 @@ export function readPersistedSettings(configFilePath = DEFAULT_CONFIG_FILE): Per
 
 export function writePersistedSettings(
   patch: Partial<PersistedServerSettings>,
-  configFilePath = DEFAULT_CONFIG_FILE,
+  configFilePath = resolveDefaultConfigPath(),
 ): PersistedServerSettings {
   const current = readPersistedSettings(configFilePath);
   const next: PersistedServerSettings = { ...current, ...patch };
+  const dir = path.dirname(configFilePath);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
   fs.writeFileSync(configFilePath, JSON.stringify(next, null, 2) + '\n', 'utf8');
   return next;
 }
 
-export function loadConfig(configFilePath = DEFAULT_CONFIG_FILE): ServerConfig {
+export function loadConfig(configFilePath = resolveDefaultConfigPath()): ServerConfig {
   const persisted = readPersistedSettings(configFilePath);
 
   const port = Number(process.env.PORT || 8787);
@@ -58,7 +73,7 @@ export function loadConfig(configFilePath = DEFAULT_CONFIG_FILE): ServerConfig {
   const persistedToken = (persisted.token || '').trim();
 
   let token: string;
-  let tokenSource: 'env' | 'config' | 'generated';
+  let tokenSource: 'cli' | 'env' | 'config' | 'generated';
 
   if (envToken.length > 0) {
     token = envToken;

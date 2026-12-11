@@ -1,16 +1,51 @@
 {
   "name": "xhermes-remote-server",
-  "version": "1.3.1",
-  "description": "Remote WebSocket/JSON-RPC (XHMP v1) hub and web dashboard for XHermes",
+  "version": "1.4.0",
+  "description": "Remote WebSocket/JSON-RPC (XHMP v1) hub, Web Studio & MCP server CLI for XHermes",
+  "license": "GPL-3.0-or-later",
+  "author": "GokturkA1",
   "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "xhermes-remote-server": "dist/cli.js",
+    "xhermes-server": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "public",
+    "README.md",
+    "LICENSE",
+    ".env.example"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/GokturkA1/XHermes-Remote-Server.git"
+  },
+  "homepage": "https://github.com/GokturkA1/XHermes-Remote-Server#readme",
+  "bugs": {
+    "url": "https://github.com/GokturkA1/XHermes-Remote-Server/issues"
+  },
+  "keywords": [
+    "xhermes",
+    "xposed",
+    "lsposed",
+    "react-native",
+    "hermes",
+    "websocket",
+    "json-rpc",
+    "mcp",
+    "remote-debugging",
+    "cli"
+  ],
   "scripts": {
-    "dev": "tsx watch src/index.ts",
+    "dev": "tsx watch src/cli.ts",
     "build": "tsc",
-    "start": "node dist/index.js",
-    "test": "tsx --test test/hub.test.ts"
+    "start": "node dist/cli.js",
+    "test": "tsx --test test/*.test.ts",
+    "prepublishOnly": "npm run build && npm test"
   },
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=20.0.0"
   },
   "dependencies": {
     "@fastify/static": "^8.0.4",
