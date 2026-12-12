@@ -168,6 +168,7 @@
             <button id="copyCodeBtn" class="secondary small" disabled title="Kodu panoya kopyala">Kopyala</button>
             <button id="downloadCodeBtn" class="secondary small" disabled title=".js olarak indir">İndir</button>
             <button id="deleteScriptBtn" class="danger small" style="display:none">Sil</button>
+            <button id="saveRestartBtn" class="secondary small" disabled title="Kaydet ve bu betiği kullanan hedef uygulamayı yeniden başlat">Kaydet &amp; ↻</button>
             <button id="saveScriptBtn" disabled>Kaydet (Ctrl+S)</button>
           </div>
         </div>
@@ -224,10 +225,21 @@
         <div id="consoleHeader" class="console-header">
           <div class="row">
             <span id="consoleToggleIcon">▾</span>
-            <span>CANLI OLAY GÜNLÜĞÜ</span>
+            <span>CANLI LOG &amp; OLAY GÜNLÜĞÜ</span>
             <span id="logCountPill" class="pill" style="padding:0 6px;font-size:10px">0</span>
           </div>
-          <button id="clearLogBtn" class="secondary small" type="button">Temizle</button>
+          <div class="row" style="gap:6px">
+            <select id="logCatFilter" class="small" style="width:auto;padding:3px 7px;font-size:11px" title="Log kategorisi filtresi">
+              <option value="all">Tümü</option>
+              <option value="xhermes">XHermes</option>
+              <option value="js">JS</option>
+              <option value="ffi">FFI</option>
+              <option value="error">Hata/Uyarı</option>
+            </select>
+            <button id="toggleDeviceLogsBtn" class="secondary small" type="button" disabled title="Android cihazdan canlı logcat akışını başlat/durdur">▶ Cihaz Logları</button>
+            <button id="exportLogsBtn" class="secondary small" type="button" title="Logları .log dosyası olarak indir">Dışa Aktar</button>
+            <button id="clearLogBtn" class="secondary small" type="button">Temizle</button>
+          </div>
         </div>
         <div id="logBox" class="console-body"></div>
       </div>
@@ -240,6 +252,18 @@
       <div class="row" style="justify-content:space-between">
         <h2>Sunucu Ayarları, Bağlantı &amp; MCP</h2>
         <button id="closeModalBtn" class="secondary small">Kapat</button>
+      </div>
+
+      <div class="modal-section">
+        <div class="section-title">Yedekleme &amp; Geri Yükleme (Backup / Restore)</div>
+        <p style="margin:0 0 8px;font-size:12px;color:var(--muted)">
+          Seçili Android cihazdaki tüm hedef uygulama ayarlarını ve özel betikleri JSON olarak indirin veya yedekten geri yükleyin.
+        </p>
+        <div class="row" style="gap:8px">
+          <button id="exportBackupBtn" class="secondary small" type="button">Yedek İndir (.json)</button>
+          <button id="importBackupBtn" class="secondary small" type="button">Yedek Yükle (.json)</button>
+          <input id="importBackupInput" type="file" accept=".json,application/json" style="display:none" />
+        </div>
       </div>
 
       <div class="modal-section">

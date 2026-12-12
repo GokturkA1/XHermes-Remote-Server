@@ -41,6 +41,8 @@ export class HubManager {
   private readonly devices = new Map<string, DeviceSession>();
   private readonly clients = new Map<string, ClientSession>();
   private readonly pendingForwards = new Map<string, PendingForward>();
+  private readonly deviceLogs = new Map<string, Record<string, unknown>[]>();
+  private static readonly MAX_CACHED_LOGS = 300;
   private token: string;
   private readonly rpcTimeoutMs: number;
   private readonly logger: { info: (msg: string) => void; warn: (msg: string) => void };
@@ -124,6 +126,19 @@ export class HubManager {
 
   public listDevices(): DeviceSummary[] {
     return Array.from(this.devices.values()).map((d) => ({ ...d.summary }));
+  }
+
+  public getCachedLogs(deviceId?: string, limit = 100): Record<string, unknown>[] {
+    const targetId =
+      deviceId && deviceId.trim().length > 0
+        ? deviceId.trim()
+        : this.devices.size === 1
+          ? Array.from(this.devices.keys())[0]
+          : '';
+    if (!targetId) return [];
+    const list = this.deviceLogs.get(targetId) ?? [];
+    const safeLimit = Math.max(1, Math.min(limit, HubManager.MAX_CACHED_LOGS));
+    return list.slice(-safeLimit);
   }
 
   public getStats() {
@@ -331,10 +346,24 @@ export class HubManager {
         const dev = this.devices.get(sessionId);
         if (dev) dev.summary.lastSeenAt = new Date().toISOString();
 
-        this.broadcastToClients(req.method, {
+        const payload = {
           ...(req.params ?? {}),
           deviceId: sessionId,
-        });
+        };
+
+        if (req.method === 'logs.entry') {
+          let buf = this.deviceLogs.get(sessionId);
+          if (!buf) {
+            buf = [];
+            this.deviceLogs.set(sessionId, buf);
+          }
+          buf.push(payload);
+          if (buf.length > HubManager.MAX_CACHED_LOGS) {
+            buf.splice(0, buf.length - HubManager.MAX_CACHED_LOGS);
+          }
+        }
+
+        this.broadcastToClients(req.method, payload);
         return;
       }
 

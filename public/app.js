@@ -20,6 +20,8 @@
   let appsSearchQuery = '';
   let isDirty = false;
   let logCount = 0;
+  let deviceLogStreaming = false;
+  let logEntries = [];
 
   const $ = (id) => document.getElementById(id);
 
@@ -95,7 +97,14 @@
   const copyCodeBtn = $('copyCodeBtn');
   const downloadCodeBtn = $('downloadCodeBtn');
   const deleteScriptBtn = $('deleteScriptBtn');
+  const saveRestartBtn = $('saveRestartBtn');
   const saveScriptBtn = $('saveScriptBtn');
+  const exportBackupBtn = $('exportBackupBtn');
+  const importBackupBtn = $('importBackupBtn');
+  const importBackupInput = $('importBackupInput');
+  const logCatFilter = $('logCatFilter');
+  const toggleDeviceLogsBtn = $('toggleDeviceLogsBtn');
+  const exportLogsBtn = $('exportLogsBtn');
   const codeShell = $('codeShell');
   const gutter = $('gutter');
   const codeHighlight = $('codeHighlight');
@@ -196,18 +205,126 @@
     tabCountLibs.textContent = String(libs.length);
   }
 
-  // ── Console Collapse / Clear ─────────────────────────────────────────────
+  // ── Console Collapse / Clear / Device Log Stream / Export ────────────────
   consoleHeader.onclick = (e) => {
-    if (e.target === clearLogBtn) return;
+    if (e.target.closest('button, select')) return;
     const collapsed = consoleDrawer.classList.toggle('collapsed');
     consoleToggleIcon.textContent = collapsed ? '▸' : '▾';
   };
   clearLogBtn.onclick = (e) => {
     e.stopPropagation();
     logBox.innerHTML = '';
+    logEntries = [];
     logCount = 0;
     logCountPill.textContent = '0';
   };
+
+  function appendDeviceLogEntry(entry) {
+    const item = {
+      timestamp: entry.timestamp || new Date().toLocaleTimeString(),
+      level: entry.level || 'info',
+      tag: entry.tag || 'XHermes',
+      category: entry.category || 'xhermes',
+      message: entry.message || '',
+    };
+    logEntries.push(item);
+    if (logEntries.length > 500) logEntries.shift();
+    if (!matchesLogFilter(item)) return;
+    renderSingleLogLine(item);
+  }
+
+  function matchesLogFilter(item) {
+    const f = logCatFilter ? logCatFilter.value : 'all';
+    if (f === 'all') return true;
+    if (f === 'error') return item.level === 'error' || item.level === 'warn';
+    return item.category === f;
+  }
+
+  function renderSingleLogLine(item) {
+    logCount++;
+    logCountPill.textContent = String(logCount);
+    const line = document.createElement('div');
+    const cls = item.level === 'error' ? 'err' : item.level === 'warn' ? 'warn' : item.category === 'ffi' ? 'ok' : '';
+    line.className = 'log-line ' + cls;
+    line.textContent = `[${item.timestamp}] [${item.tag}/${String(item.category).toUpperCase()}] ${item.message}`;
+    logBox.appendChild(line);
+    logBox.scrollTop = logBox.scrollHeight;
+  }
+
+  function rerenderFilteredLogs() {
+    logBox.innerHTML = '';
+    logCount = 0;
+    logEntries.filter(matchesLogFilter).forEach(renderSingleLogLine);
+    logCountPill.textContent = String(logCount);
+  }
+
+  if (logCatFilter) {
+    logCatFilter.onchange = (e) => {
+      e.stopPropagation();
+      rerenderFilteredLogs();
+    };
+  }
+
+  if (toggleDeviceLogsBtn) {
+    toggleDeviceLogsBtn.onclick = async (e) => {
+      e.stopPropagation();
+      if (!selectedDeviceId) return toast('Önce bir Android cihaz seçin.', 'warn');
+      try {
+        if (deviceLogStreaming) {
+          await sendRpc('logs.stop', { deviceId: selectedDeviceId });
+          deviceLogStreaming = false;
+          toggleDeviceLogsBtn.textContent = '▶ Cihaz Logları';
+          toggleDeviceLogsBtn.className = 'secondary small';
+          log('Cihaz logcat akışı durduruldu.', 'info');
+        } else {
+          await sendRpc('logs.start', { deviceId: selectedDeviceId });
+          deviceLogStreaming = true;
+          toggleDeviceLogsBtn.textContent = '⏹ Logları Durdur';
+          toggleDeviceLogsBtn.className = 'success small';
+          consoleDrawer.classList.remove('collapsed');
+          consoleToggleIcon.textContent = '▾';
+          log('Canlı cihaz logcat akışı başlatıldı (XHermes / FFI / ReactNativeJS).', 'ok');
+        }
+      } catch (err) {
+        const msg = err.message.includes('Method not found')
+          ? 'Canlı log akışı için cihazda XHermes Android v1.4.0+ kurulu olmalıdır.'
+          : err.message;
+        toast(msg, 'err', 4500);
+      }
+    };
+  }
+
+  if (exportLogsBtn) {
+    exportLogsBtn.onclick = (e) => {
+      e.stopPropagation();
+      const lines = logEntries.length
+        ? logEntries.map((l) => `[${l.timestamp}] [${String(l.level).toUpperCase()}] [${l.tag}] ${l.message}`).join('\n')
+        : logBox.innerText;
+      if (!lines.trim()) return toast('Dışa aktarılacak log yok.', 'warn');
+      const blob = new Blob([lines], { type: 'text/plain;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `xhermes-logs-${Date.now()}.log`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      toast('Loglar indirildi', 'ok');
+    };
+  }
+
+  async function restartTargetPackage(pkg) {
+    if (!selectedDeviceId || !pkg) return;
+    try {
+      const res = await sendRpc('apps.restart', { deviceId: selectedDeviceId, packageName: pkg });
+      log(`Uygulama yeniden başlatıldı: ${pkg}${res?.usedRoot ? ' (root)' : ''}`, 'ok');
+      toast(`Yeniden başlatıldı: ${pkg}`, 'ok');
+    } catch (err) {
+      const msg = err.message.includes('Method not found')
+        ? 'Uzaktan yeniden başlatma için cihazda XHermes Android v1.4.0+ kurulu olmalıdır.'
+        : err.message;
+      log(`Yeniden başlatma hatası (${pkg}): ${msg}`, 'err');
+      toast(msg, 'err', 4500);
+    }
+  }
 
   // ── Token Visibility & Enter to Connect ──────────────────────────────────
   toggleTokenVisBtn.onclick = () => {
@@ -505,6 +622,50 @@
     toast('MCP JSON panoya kopyalandı', 'ok');
     log('MCP JSON panoya kopyalandı.', 'ok');
   };
+
+  if (exportBackupBtn) {
+    exportBackupBtn.onclick = async () => {
+      if (!selectedDeviceId) return toast('Önce bağlı bir Android cihaz seçin.', 'warn');
+      try {
+        const res = await sendRpc('backup.export', { deviceId: selectedDeviceId });
+        const blob = new Blob([JSON.stringify(res.backup || res, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `xhermes-backup-${selectedDeviceId}-${Date.now()}.json`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+        log('Cihaz yedeği indirildi (.json).', 'ok');
+        toast('Yedek dosyası indirildi!', 'ok');
+      } catch (err) {
+        const msg = err.message.includes('Method not found')
+          ? 'Yedekleme için cihazda XHermes Android v1.4.0+ kurulu olmalıdır.'
+          : err.message;
+        toast(msg, 'err', 4500);
+      }
+    };
+  }
+
+  if (importBackupBtn && importBackupInput) {
+    importBackupBtn.onclick = () => {
+      if (!selectedDeviceId) return toast('Önce bağlı bir Android cihaz seçin.', 'warn');
+      importBackupInput.click();
+    };
+    importBackupInput.onchange = async () => {
+      const file = importBackupInput.files?.[0];
+      importBackupInput.value = '';
+      if (!file || !selectedDeviceId) return;
+      try {
+        const text = await file.text();
+        const backup = JSON.parse(text);
+        const res = await sendRpc('backup.import', { deviceId: selectedDeviceId, backup });
+        log(`Yedek geri yüklendi (${res.configsCount} uyg., ${res.scriptsCount} script).`, 'ok');
+        toast(`Yedek yüklendi (${res.configsCount} uyg., ${res.scriptsCount} script)`, 'ok');
+        await selectDevice(selectedDeviceId, true);
+      } catch (err) {
+        toast(`Yedek yükleme hatası: ${err.message}`, 'err', 4500);
+      }
+    };
+  }
 
   saveFixedTokenBtn.onclick = async () => {
     const currentToken = tokenInput.value.trim();
@@ -1012,6 +1173,7 @@
             <span>Hedef Yapılandırması: <code style="color:var(--text)">${escHtml(activeCfg.targetPackage)}</code></span>
             <div class="row">
               <span class="pill ${isHooked ? 'ok' : 'err'}">${isHooked ? 'LSP ✓ Kapsamda' : 'Kapsam Dışı'}</span>
+              <button id="amRestartCfgBtn" class="secondary small">↻ Yeniden Başlat</button>
               <button id="amDeleteCfgBtn" class="danger small">Kaldır</button>
             </div>
           </h3>
@@ -1103,6 +1265,7 @@
                 ${existing
                   ? `<div class="row">
                        <button class="${existing.enabled ? 'success' : 'secondary'} small" data-app-toggle="${escHtml(existing.id)}">${existing.enabled ? 'Açık' : 'Kapalı'}</button>
+                       <button class="secondary small" data-app-restart="${escHtml(app.packageName)}" title="Uygulamayı yeniden başlat">↻</button>
                        <button class="secondary small" data-app-open="${escHtml(existing.id)}">Ayar</button>
                      </div>`
                   : `<button class="small" data-app-add="${escHtml(app.packageName)}">+ Ekle</button>`
@@ -1166,6 +1329,10 @@
       };
     });
 
+    appsManagerContainer.querySelectorAll('[data-app-restart]').forEach((btn) => {
+      btn.onclick = () => restartTargetPackage(btn.dataset.appRestart);
+    });
+
     appsManagerContainer.querySelectorAll('[data-app-open]').forEach((btn) => {
       btn.onclick = () => {
         selectedConfigId = btn.dataset.appOpen;
@@ -1176,6 +1343,8 @@
     });
 
     if (activeCfg) {
+      const restartBtn = $('amRestartCfgBtn');
+      if (restartBtn) restartBtn.onclick = () => restartTargetPackage(activeCfg.targetPackage);
       $('amDeleteCfgBtn').onclick = async () => {
         if (!confirm(`'${activeCfg.targetPackage}' kaldırılsın mı?`)) return;
         await sendRpc('configs.delete', { deviceId: selectedDeviceId, id: activeCfg.id });
@@ -1231,6 +1400,7 @@
     codeInput.value = sc.code || '';
     codeInput.disabled = false;
     saveScriptBtn.disabled = false;
+    if (saveRestartBtn) saveRestartBtn.disabled = false;
     copyCodeBtn.disabled = false;
     downloadCodeBtn.disabled = false;
     deleteScriptBtn.style.display = sc.id.startsWith('default-') ? 'none' : 'inline-flex';
@@ -1250,6 +1420,7 @@
     uploadSoBtn.disabled = false;
     installBundleBtn.disabled = false;
     addPkgBtn.disabled = false;
+    if (toggleDeviceLogsBtn) toggleDeviceLogsBtn.disabled = false;
     renderDevices();
 
     try {
@@ -1387,6 +1558,23 @@
     }
   }
   saveScriptBtn.onclick = saveCurrentScript;
+
+  if (saveRestartBtn) {
+    saveRestartBtn.onclick = async () => {
+      await saveCurrentScript();
+      if (!selectedScript) return;
+      const targetCfg =
+        configs.find(
+          (c) =>
+            c.enabled &&
+            (c.preScriptId === selectedScript.id || c.postScriptId === selectedScript.id),
+        ) || configs.find((c) => c.enabled);
+      if (!targetCfg) {
+        return toast('Kaydedildi, ancak yeniden başlatılacak aktif hedef uygulama yok.', 'warn');
+      }
+      await restartTargetPackage(targetCfg.targetPackage);
+    };
+  }
 
   deleteScriptBtn.onclick = async () => {
     if (!selectedDeviceId || !selectedScript || selectedScript.id.startsWith('default-')) return;
@@ -1537,6 +1725,8 @@
         renderDevices();
         log(`Cihaz ayrıldı: ${msg.params.deviceId}`, 'warn');
         toast(`Cihaz ayrıldı: ${msg.params.deviceId}`, 'warn');
+      } else if (msg.method === 'logs.entry' && msg.params?.deviceId === selectedDeviceId) {
+        appendDeviceLogEntry(msg.params);
       } else if (
         (msg.method === 'scripts.changed' ||
           msg.method === 'configs.changed' ||
@@ -1558,6 +1748,12 @@
       uploadSoBtn.disabled = true;
       installBundleBtn.disabled = true;
       addPkgBtn.disabled = true;
+      if (toggleDeviceLogsBtn) {
+        toggleDeviceLogsBtn.disabled = true;
+        toggleDeviceLogsBtn.textContent = '▶ Cihaz Logları';
+        toggleDeviceLogsBtn.className = 'secondary small';
+      }
+      deviceLogStreaming = false;
       devices = [];
       selectedDeviceId = null;
       renderDevices();

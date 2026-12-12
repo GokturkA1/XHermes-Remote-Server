@@ -206,6 +206,72 @@ export const MCP_TOOLS: McpToolDefinition[] = [
       },
     },
   },
+  {
+    name: 'xhermes_restart_app',
+    description: 'Force-stop and relaunch a target Android application package on the connected device.',
+    inputSchema: {
+      type: 'object',
+      required: ['packageName'],
+      properties: {
+        deviceId: { type: 'string' },
+        packageName: { type: 'string', description: 'Android package name to restart' },
+      },
+    },
+  },
+  {
+    name: 'xhermes_start_log_stream',
+    description: 'Start live XHermes/FFI/ReactNativeJS logcat streaming on the connected Android device.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        deviceId: { type: 'string' },
+        packageFilter: { type: 'string', description: 'Optional keyword/package filter' },
+      },
+    },
+  },
+  {
+    name: 'xhermes_stop_log_stream',
+    description: 'Stop live logcat streaming on the connected Android device.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        deviceId: { type: 'string' },
+      },
+    },
+  },
+  {
+    name: 'xhermes_get_logs',
+    description: 'Retrieve recent XHermes/FFI/ReactNativeJS live log entries from the hub cache or device buffer.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        deviceId: { type: 'string' },
+        limit: { type: 'number', description: 'Max number of recent log entries (default 100)' },
+      },
+    },
+  },
+  {
+    name: 'xhermes_export_backup',
+    description: 'Export all target app configs, custom scripts, and library metadata as a JSON backup from the device.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        deviceId: { type: 'string' },
+      },
+    },
+  },
+  {
+    name: 'xhermes_import_backup',
+    description: 'Restore target app configs and custom scripts from a JSON backup object onto the device.',
+    inputSchema: {
+      type: 'object',
+      required: ['backup'],
+      properties: {
+        deviceId: { type: 'string' },
+        backup: { type: 'object', description: 'Backup JSON object containing configs and scripts arrays' },
+      },
+    },
+  },
 ];
 
 export async function handleMcpJsonRpc(hub: HubManager, body: any): Promise<Record<string, unknown> | null> {
@@ -365,6 +431,24 @@ async function executeMcpTool(hub: HubManager, toolName: string, args: Record<st
       return hub.invokeDevice(deviceId, 'bundles.toggle', { id: String(args.id), enabled: Boolean(args.enabled) });
     case 'xhermes_delete_bundle':
       return hub.invokeDevice(deviceId, 'bundles.delete', { id: String(args.id) });
+    case 'xhermes_restart_app':
+      return hub.invokeDevice(deviceId, 'apps.restart', { packageName: String(args.packageName) });
+    case 'xhermes_start_log_stream':
+      return hub.invokeDevice(deviceId, 'logs.start', {
+        packageFilter: typeof args.packageFilter === 'string' ? args.packageFilter : undefined,
+      });
+    case 'xhermes_stop_log_stream':
+      return hub.invokeDevice(deviceId, 'logs.stop');
+    case 'xhermes_get_logs': {
+      const limit = typeof args.limit === 'number' ? args.limit : 100;
+      const cached = hub.getCachedLogs(deviceId, limit);
+      if (cached.length > 0) return { source: 'hub_cache', logs: cached };
+      return hub.invokeDevice(deviceId, 'logs.recent', { limit });
+    }
+    case 'xhermes_export_backup':
+      return hub.invokeDevice(deviceId, 'backup.export');
+    case 'xhermes_import_backup':
+      return hub.invokeDevice(deviceId, 'backup.import', { backup: args.backup });
     default:
       throw new Error(`Unknown MCP tool: ${toolName}`);
   }
