@@ -195,6 +195,19 @@ export const MCP_TOOLS: McpToolDefinition[] = [
     },
   },
   {
+    name: 'xhermes_set_bundle_options',
+    description: 'Update user-configurable options (manifest.options) for an installed XHermes bundle module.',
+    inputSchema: {
+      type: 'object',
+      required: ['id', 'optionValues'],
+      properties: {
+        deviceId: { type: 'string' },
+        id: { type: 'string', description: 'Bundle ID from manifest.json' },
+        optionValues: { type: 'object', description: 'Key-value map of option values' },
+      },
+    },
+  },
+  {
     name: 'xhermes_delete_bundle',
     description: 'Uninstall an XHermes bundle module and remove its extracted libraries from the connected device.',
     inputSchema: {
@@ -429,6 +442,11 @@ async function executeMcpTool(hub: HubManager, toolName: string, args: Record<st
       return hub.invokeDevice(deviceId, 'bundles.install', { base64Data: String(args.base64Data) });
     case 'xhermes_toggle_bundle':
       return hub.invokeDevice(deviceId, 'bundles.toggle', { id: String(args.id), enabled: Boolean(args.enabled) });
+    case 'xhermes_set_bundle_options':
+      return hub.invokeDevice(deviceId, 'bundles.setOptions', {
+        id: String(args.id),
+        optionValues: args.optionValues && typeof args.optionValues === 'object' ? args.optionValues : {},
+      });
     case 'xhermes_delete_bundle':
       return hub.invokeDevice(deviceId, 'bundles.delete', { id: String(args.id) });
     case 'xhermes_restart_app':

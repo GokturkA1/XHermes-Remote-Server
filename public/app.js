@@ -963,6 +963,48 @@
         `).join('')
       : '<div class="empty-state">Bu modülde gömülü .so kütüphanesi yok.</div>';
 
+    const optsSchema = Array.isArray(b.optionsSchema) ? b.optionsSchema : [];
+    const optsValues = b.optionValues || {};
+    const optionsCardHtml = optsSchema.length
+      ? `
+        <div class="detail-card">
+          <h3>
+            <span>Modül Ayarları (${optsSchema.length})</span>
+            <button id="bdSaveOptsBtn" class="small">Ayarları Kaydet</button>
+          </h3>
+          <div class="form-stack">
+            ${optsSchema.map((opt) => {
+              const val = opt.key in optsValues ? optsValues[opt.key] : opt.default;
+              if (opt.type === 'boolean') {
+                return `
+                  <div class="setting-switch-row">
+                    <div>
+                      <div class="st-title">${escHtml(opt.label)}</div>
+                      ${opt.description ? `<div class="st-desc">${escHtml(opt.description)}</div>` : ''}
+                    </div>
+                    <input type="checkbox" data-opt-key="${escHtml(opt.key)}" data-opt-type="boolean" ${val ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--primary)" />
+                  </div>`;
+              }
+              if (opt.type === 'select') {
+                return `
+                  <div class="kv-box">
+                    <div class="k">${escHtml(opt.label)}${opt.description ? ` — ${escHtml(opt.description)}` : ''}</div>
+                    <select data-opt-key="${escHtml(opt.key)}" data-opt-type="select" style="width:100%;margin-top:6px">
+                      ${(opt.choices || []).map((c) => `<option value="${escHtml(c)}" ${String(val ?? '') === c ? 'selected' : ''}>${escHtml(c)}</option>`).join('')}
+                    </select>
+                  </div>`;
+              }
+              return `
+                <div class="kv-box">
+                  <div class="k">${escHtml(opt.label)}${opt.description ? ` — ${escHtml(opt.description)}` : ''}</div>
+                  <input data-opt-key="${escHtml(opt.key)}" data-opt-type="${escHtml(opt.type)}" type="${opt.type === 'number' ? 'number' : 'text'}" value="${escHtml(val ?? '')}" style="width:100%;margin-top:6px" />
+                </div>`;
+            }).join('')}
+          </div>
+        </div>
+      `
+      : '';
+
     bundleDetailContainer.innerHTML = `
       <div class="detail-header">
         <div>
@@ -970,10 +1012,13 @@
           <div class="sub">ID: ${escHtml(b.id)} • Hedef: ${escHtml(b.targetPackage)}</div>
         </div>
         <div class="row">
+          <button id="bdRestartBtn" class="secondary small">↻ Yeniden Başlat</button>
           <button id="bdToggleBtn" class="${b.enabled ? 'success' : 'secondary'}">${b.enabled ? '● Aktif' : '○ Pasif'}</button>
           <button id="bdDeleteBtn" class="danger">Modülü Kaldır</button>
         </div>
       </div>
+
+      ${optionsCardHtml}
 
       ${b.description ? `<div class="detail-card"><h3>Açıklama</h3><p style="margin:0;font-size:13px;line-height:1.6;color:var(--text)">${escHtml(b.description)}</p></div>` : ''}
 
@@ -1014,6 +1059,30 @@
         </div>
       ` : ''}
     `;
+
+    const bdRestart = $('bdRestartBtn');
+    if (bdRestart) bdRestart.onclick = () => restartTargetPackage(b.targetPackage);
+
+    const bdSaveOpts = $('bdSaveOptsBtn');
+    if (bdSaveOpts) {
+      bdSaveOpts.onclick = async () => {
+        const nextValues = {};
+        bundleDetailContainer.querySelectorAll('[data-opt-key]').forEach((el) => {
+          const key = el.dataset.optKey;
+          const type = el.dataset.optType;
+          if (type === 'boolean') nextValues[key] = Boolean(el.checked);
+          else if (type === 'number') nextValues[key] = Number(el.value) || 0;
+          else nextValues[key] = el.value;
+        });
+        try {
+          await sendRpc('bundles.setOptions', { deviceId: selectedDeviceId, id: b.id, optionValues: nextValues });
+          toast('Modül ayarları kaydedildi', 'ok');
+          await selectDevice(selectedDeviceId, true);
+        } catch (err) {
+          toast(`Ayarlar kaydedilemedi: ${err.message}`, 'err', 4500);
+        }
+      };
+    }
 
     $('bdToggleBtn').onclick = async () => {
       await sendRpc('bundles.toggle', { deviceId: selectedDeviceId, id: b.id, enabled: !b.enabled });

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import path from 'node:path';
+import { packBundleDir } from './bundle/bundlePacker';
 import { ServerConfig, writePersistedSettings } from './config';
 import { startXHermesServer } from './index';
 import { XHMP_PROTOCOL_VERSION, XHMP_SERVER_VERSION } from './protocol/xhmp';
@@ -8,6 +9,8 @@ export interface ParsedCliOptions {
   help: boolean;
   version: boolean;
   saveToken: boolean;
+  packDir?: string;
+  packOut?: string;
   overrides: Partial<ServerConfig>;
 }
 
@@ -18,6 +21,10 @@ export function getCliHelpText(): string {
     'Usage:',
     '  xhermes-remote-server [options]',
     '  xhermes-server [options]',
+    '  xhermes-server pack <folder> [-o output.xhermes]',
+    '',
+    'Commands:',
+    '  pack <folder> [-o <file>]  Validate manifest.json and pack folder into .xhermes bundle',
     '',
     'Options:',
     '  -p, --port <number>        HTTP/WS port (default: 8787 or PORT env)',
@@ -57,6 +64,22 @@ export function parseCliArgs(argv: string[]): ParsedCliOptions {
     }
     return val;
   };
+
+  if (argv[0] === 'pack') {
+    const dir = argv[1];
+    if (!dir || dir.startsWith('-')) {
+      throw new Error("Usage: xhermes-server pack <folder> [-o output.xhermes]");
+    }
+    result.packDir = dir;
+    for (let i = 2; i < argv.length; i++) {
+      if (argv[i] === '-o' || argv[i] === '--out' || argv[i] === '--output') {
+        result.packOut = requireValue(argv[i], i++);
+      } else {
+        throw new Error(`Unknown pack option: '${argv[i]}'`);
+      }
+    }
+    return result;
+  }
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -147,6 +170,14 @@ export async function runCli(argv: string[] = process.argv.slice(2)): Promise<vo
 
   if (parsed.version) {
     console.log(XHMP_SERVER_VERSION);
+    return;
+  }
+
+  if (parsed.packDir) {
+    const packed = packBundleDir(parsed.packDir, parsed.packOut);
+    console.log(
+      `[XHermes Pack] Packed '${packed.manifest.name}' v${packed.manifest.version} (${packed.fileCount} files, ${(packed.sizeBytes / 1024).toFixed(1)} KB) -> ${packed.outputPath}`,
+    );
     return;
   }
 
