@@ -141,53 +141,83 @@
       </div>
     </aside>
 
-    <!-- Main Editor Pane -->
+    <!-- Main Contextual Workspace Pane -->
     <section class="editor-pane">
-      <div class="editor-toolbar">
-        <div class="editor-meta">
-          <strong id="editorTitle">Betik Seçilmedi</strong>
-          <span id="editorTypePill" class="pill" style="display:none">PRE</span>
-          <span id="dirtyDot" class="dirty-dot">● Kaydedilmedi</span>
-        </div>
-        <div class="row" style="flex-wrap:wrap">
-          <button id="wrapToggleBtn" class="secondary small" title="Satır kaydırmayı aç/kapat">Kaydır: Kapalı</button>
-          <button id="copyCodeBtn" class="secondary small" disabled title="Kodu panoya kopyala">Kopyala</button>
-          <button id="downloadCodeBtn" class="secondary small" disabled title=".js olarak indir">İndir</button>
-          <button id="deleteScriptBtn" class="danger small" style="display:none">Sil</button>
-          <button id="saveScriptBtn" disabled>Kaydet (Ctrl+S)</button>
+      <!-- 0. Welcome / Empty View -->
+      <div id="view-welcome" class="main-view active">
+        <div class="welcome-view">
+          <div class="brand-logo" style="width:52px;height:52px;font-size:20px;border-radius:16px">XH</div>
+          <h2>XHermes Remote Studio</h2>
+          <p>
+            Soldan bir <strong>Betik</strong> seçerek kod editörünü açabilir, bir <strong>Modül</strong>e basarak paket detaylarını görebilir,
+            bir <strong>.so</strong> kütüphanesine basarak ELF sembollerini inceleyebilir veya <strong>Uyg.</strong> sekmesinden cihazdaki yüklü uygulamaları yönetebilirsiniz.
+          </p>
         </div>
       </div>
 
-      <div class="snippet-bar">
-        <span style="font-size:11px;color:var(--dim);flex-shrink:0">Hızlı Ekle:</span>
-        <button class="snippet-btn" data-snippet="globalThis.__XHermes">__XHermes</button>
-        <button class="snippet-btn" data-snippet='const fn = globalThis.__XHermes.bind("libsum.so", "sum", "i32", ["i32", "i32"]);\nconst res = await fn(3, 5);\nconsole.log(res);'>FFI bind()</button>
-        <button class="snippet-btn" data-snippet='const fnStr = globalThis.__XHermes.bind("libdemo.so", "hello", "str", ["str"]);\nconsole.log(await fnStr("world"));'>FFI str</button>
-        <button class="snippet-btn" data-snippet='await globalThis.__XHermes.hasSymbol("libsum.so", "sum");'>hasSymbol()</button>
-        <button class="snippet-btn" data-snippet='console.log("[XHermes]", );'>console.log()</button>
-        <button class="snippet-btn" data-snippet="(async function() {\n  \n})();">async IIFE</button>
-      </div>
+      <!-- 1. Script Code Editor View -->
+      <div id="view-editor" class="main-view">
+        <div class="editor-toolbar">
+          <div class="editor-meta">
+            <strong id="editorTitle">Betik Seçilmedi</strong>
+            <span id="editorTypePill" class="pill" style="display:none">PRE</span>
+            <span id="dirtyDot" class="dirty-dot">● Kaydedilmedi</span>
+          </div>
+          <div class="row" style="flex-wrap:wrap">
+            <button id="wrapToggleBtn" class="secondary small" title="Satır kaydırmayı aç/kapat">Kaydır: Kapalı</button>
+            <button id="copyCodeBtn" class="secondary small" disabled title="Kodu panoya kopyala">Kopyala</button>
+            <button id="downloadCodeBtn" class="secondary small" disabled title=".js olarak indir">İndir</button>
+            <button id="deleteScriptBtn" class="danger small" style="display:none">Sil</button>
+            <button id="saveScriptBtn" disabled>Kaydet (Ctrl+S)</button>
+          </div>
+        </div>
 
-      <div id="codeShell" class="code-shell">
-        <div id="gutter" class="gutter">1</div>
-        <div class="code-stage">
-          <pre id="codeHighlight" class="code-highlight" aria-hidden="true"></pre>
-          <textarea
-            id="codeInput"
-            class="code-input"
-            spellcheck="false"
-            autocapitalize="off"
-            autocomplete="off"
-            autocorrect="off"
-            placeholder="// Düzenlemek için soldan bir betik seçin veya yeni oluşturun"
-            disabled
-          ></textarea>
+        <div class="snippet-bar">
+          <span style="font-size:11px;color:var(--dim);flex-shrink:0">Hızlı Ekle:</span>
+          <button class="snippet-btn" data-snippet="globalThis.__XHermes">__XHermes</button>
+          <button class="snippet-btn" data-snippet='const fn = globalThis.__XHermes.bind("libsum.so", "sum", "i32", ["i32", "i32"]);\nconst res = await fn(3, 5);\nconsole.log(res);'>FFI bind()</button>
+          <button class="snippet-btn" data-snippet='const fnStr = globalThis.__XHermes.bind("libdemo.so", "hello", "str", ["str"]);\nconsole.log(await fnStr("world"));'>FFI str</button>
+          <button class="snippet-btn" data-snippet='await globalThis.__XHermes.hasSymbol("libsum.so", "sum");'>hasSymbol()</button>
+          <button class="snippet-btn" data-snippet='console.log("[XHermes]", );'>console.log()</button>
+          <button class="snippet-btn" data-snippet="(async function() {\n  \n})();">async IIFE</button>
+        </div>
+
+        <div id="codeShell" class="code-shell">
+          <div id="gutter" class="gutter">1</div>
+          <div class="code-stage">
+            <pre id="codeHighlight" class="code-highlight" aria-hidden="true"></pre>
+            <textarea
+              id="codeInput"
+              class="code-input"
+              spellcheck="false"
+              autocapitalize="off"
+              autocomplete="off"
+              autocorrect="off"
+              placeholder="// Düzenlemek için soldan bir betik seçin veya yeni oluşturun"
+              disabled
+            ></textarea>
+          </div>
+        </div>
+
+        <div class="editor-statusbar">
+          <span id="cursorStatus">Satır 1, Sütun 1</span>
+          <span id="fileSizeStatus">0 satır • 0.0 KB • JavaScript</span>
         </div>
       </div>
 
-      <div class="editor-statusbar">
-        <span id="cursorStatus">Satır 1, Sütun 1</span>
-        <span id="fileSizeStatus">0 satır • 0.0 KB • JavaScript</span>
+      <!-- 2. Module (Bundle) Detail View -->
+      <div id="view-bundle" class="main-view">
+        <div id="bundleDetailContainer" class="detail-scroll"></div>
+      </div>
+
+      <!-- 3. Dynamic Library (.so) Detail & Exported Symbols View -->
+      <div id="view-lib" class="main-view">
+        <div id="libDetailContainer" class="detail-scroll"></div>
+      </div>
+
+      <!-- 4. Installed Apps & Target Config Manager View -->
+      <div id="view-apps" class="main-view">
+        <div id="appsManagerContainer" class="detail-scroll"></div>
       </div>
 
       <div id="consoleDrawer" class="console-drawer">

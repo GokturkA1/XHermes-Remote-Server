@@ -121,6 +121,18 @@ export const MCP_TOOLS: McpToolDefinition[] = [
     },
   },
   {
+    name: 'xhermes_list_library_symbols',
+    description: 'List ELF exported symbols (.dynsym functions & objects) of a stored .so library on the connected device.',
+    inputSchema: {
+      type: 'object',
+      required: ['fileName'],
+      properties: {
+        deviceId: { type: 'string' },
+        fileName: { type: 'string', description: 'Stored library filename (e.g. libsum.so)' },
+      },
+    },
+  },
+  {
     name: 'xhermes_upload_library',
     description: 'Upload a base64-encoded .so dynamic library to the connected XHermes device.',
     inputSchema: {
@@ -325,6 +337,8 @@ async function executeMcpTool(hub: HubManager, toolName: string, args: Record<st
       });
     case 'xhermes_list_libraries':
       return hub.invokeDevice(deviceId, 'libs.list');
+    case 'xhermes_list_library_symbols':
+      return hub.invokeDevice(deviceId, 'libs.symbols', { fileName: String(args.fileName) });
     case 'xhermes_upload_library': {
       const fileName = String(args.fileName);
       const id = `lib-mcp-${Math.random().toString(36).substring(2, 9)}`;
