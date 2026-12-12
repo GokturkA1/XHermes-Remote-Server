@@ -1,4 +1,4 @@
-# XHermes-Remote-Server (v1.7.0)
+# XHermes-Remote-Server (v1.7.1)
 
 **XHermes** Android uygulaması ile **XHermes-VSCode** uzantısı, tarayıcı tabanlı **Web Studio** ve **MCP (Model Context Protocol)** AI istemcileri arasında köprü kuran, **XHMP v1 (JSON-RPC 2.0 over WebSocket + REST + MCP)** tabanlı uzak yönetim sunucusu.
 
@@ -20,7 +20,7 @@
 - **Opsiyonel HTTPS & WSS (TLS) Desteği (Varsayılan Kapalı)**:
   - `ENABLE_HTTPS=true`, `TLS_CERT_PATH` ve `TLS_KEY_PATH` ayarlandığında sunucu otomatik olarak **HTTPS** ve **WSS** modunda başlar.
 - **Yerleşik MCP (Model Context Protocol) Sunucusu (`/mcp`)**:
-  - `ENABLE_MCP=true` (varsayılan açık) ile `POST /mcp` (Streamable HTTP JSON-RPC 2.0, Bearer token korumalı) üzerinden AI istemcilerine **22 hazır araç** sunar (`xhermes_list_devices`, `xhermes_get_status`, `xhermes_list_scripts`, `xhermes_get_script`, `xhermes_upsert_script`, `xhermes_delete_script`, `xhermes_list_configs`, `xhermes_toggle_config`, `xhermes_list_libraries`, `xhermes_list_library_symbols`, `xhermes_upload_library`, `xhermes_list_bundles`, `xhermes_install_bundle`, `xhermes_toggle_bundle`, `xhermes_delete_bundle`, `xhermes_list_apps`, `xhermes_restart_app`, `xhermes_start_log_stream`, `xhermes_stop_log_stream`, `xhermes_get_logs`, `xhermes_export_backup`, `xhermes_import_backup`).
+  - `ENABLE_MCP=true` (varsayılan açık) ile `POST /mcp` (Streamable HTTP JSON-RPC 2.0, Bearer token korumalı) üzerinden AI istemcilerine **23 hazır araç** sunar (`xhermes_list_devices`, `xhermes_get_status`, `xhermes_list_scripts`, `xhermes_get_script`, `xhermes_upsert_script`, `xhermes_delete_script`, `xhermes_list_configs`, `xhermes_toggle_config`, `xhermes_list_libraries`, `xhermes_list_library_symbols`, `xhermes_upload_library`, `xhermes_list_bundles`, `xhermes_install_bundle`, `xhermes_toggle_bundle`, `xhermes_set_bundle_options`, `xhermes_delete_bundle`, `xhermes_list_apps`, `xhermes_restart_app`, `xhermes_start_log_stream`, `xhermes_stop_log_stream`, `xhermes_get_logs`, `xhermes_export_backup`, `xhermes_import_backup`).
 - **XHMP v1 Protokolü & 64 MB Payload**:
   - İsim uzaylı RPC yönlendirme (`devices.*`, `scripts.*`, `configs.*`, `libs.*`, `bundles.*`, `apps.*`, `logs.*`, `backup.*`, `status.read`), cihaz başına 300 satırlık canlı log önbelleği ve büyük `.so` / `.zip` paketleri için 64 MB WebSocket limiti.
 
@@ -39,6 +39,9 @@ npm install -g xhermes-remote-server
 xhermes-server
 # veya
 xhermes-remote-server --port 8787 --token my-secret-token --save-token
+
+# Bir modül klasörünü .xhermes paketi olarak paketle
+xhermes-server pack ./my-module -o ./my-module.xhermes
 ```
 
 Kurulum yapmadan doğrudan `npx` ile de çalıştırabilirsiniz:

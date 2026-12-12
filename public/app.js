@@ -568,11 +568,15 @@
       serverInfoSubtitle.textContent = `v${infoRes.serverVersion} • XHMP v${infoRes.protocolVersion}`;
       tlsBadge.textContent = infoRes.tlsEnabled ? 'HTTPS/WSS' : 'HTTP/WS';
       tlsBadge.className = 'pill ' + (infoRes.tlsEnabled ? 'ok' : '');
-      mcpBadge.textContent = infoRes.mcpEnabled ? `MCP (${mcpRes?.toolsCount ?? 15})` : 'MCP: Off';
+      const toolsCount =
+        mcpRes?.toolsCount ??
+        infoRes.mcpToolsCount ??
+        (Array.isArray(mcpRes?.tools) ? mcpRes.tools.length : 0);
+      mcpBadge.textContent = infoRes.mcpEnabled ? `MCP (${toolsCount})` : 'MCP: Off';
       mcpBadge.className = 'pill ' + (infoRes.mcpEnabled ? 'info' : '');
+      mcpToolsCountBadge.textContent = infoRes.mcpEnabled ? `${toolsCount} araç` : 'Kapalı';
 
       if (mcpRes?.tools && Array.isArray(mcpRes.tools)) {
-        mcpToolsCountBadge.textContent = `${mcpRes.tools.length} araç`;
         mcpToolsList.innerHTML = mcpRes.tools
           .map((t) => `<span class="mcp-tool-chip" title="${escHtml(t.description)}">${escHtml(t.name)}</span>`)
           .join('');

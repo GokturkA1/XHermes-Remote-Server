@@ -65,6 +65,7 @@ export async function createXHermesServer(overrideConfig?: Partial<ServerConfig>
     tlsEnabled: config.enableHttps,
     mcpEnabled: config.enableMcp,
     mcpProtocolVersion: MCP_PROTOCOL_VERSION,
+    mcpToolsCount: config.enableMcp ? MCP_TOOLS.length : 0,
     endpoints: {
       deviceWs: '/ws/device',
       clientWs: '/ws/client',

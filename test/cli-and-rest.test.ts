@@ -7,6 +7,7 @@ import WebSocket from 'ws';
 import { parseCliArgs, getCliHelpText } from '../src/cli';
 import { loadConfig, readPersistedSettings, writePersistedSettings } from '../src/config';
 import { createXHermesServer } from '../src/index';
+import { MCP_TOOLS } from '../src/mcp/mcpHandler';
 
 test('CLI argument parser handles valid flags and rejects invalid inputs', () => {
   const parsed = parseCliArgs([
@@ -92,6 +93,11 @@ test('REST API endpoints, token rotation, and reverse-proxy WS upgrade work clea
     const info = (await fetch(`${address}/api/v1/info`).then((r) => r.json())) as any;
     assert.equal(info.protocol, 'XHMP');
     assert.equal(info.endpoints.mcp, '/mcp');
+    assert.equal(info.mcpToolsCount, MCP_TOOLS.length);
+
+    const mcpInfo = (await fetch(`${address}/mcp`).then((r) => r.json())) as any;
+    assert.equal(mcpInfo.toolsCount, MCP_TOOLS.length);
+    assert.equal(mcpInfo.tools.length, MCP_TOOLS.length);
 
     // Protected /api/v1/devices
     const unauthDevices = await fetch(`${address}/api/v1/devices`);
