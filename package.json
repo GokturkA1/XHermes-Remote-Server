@@ -1,6 +1,6 @@
 {
   "name": "xhermes-remote-server",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Remote WebSocket/JSON-RPC (XHMP v1) hub, Web Studio & MCP server CLI for XHermes",
   "license": "GPL-3.0-or-later",
   "author": "GokturkA1",

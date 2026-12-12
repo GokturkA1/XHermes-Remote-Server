@@ -19,11 +19,14 @@
     <div class="auth-bar">
       <span id="tlsBadge" class="pill">HTTP/WS</span>
       <span id="mcpBadge" class="pill info">MCP</span>
-      <span id="statusBadge" class="pill">Bağlı Değil</span>
-      <input id="tokenInput" type="password" placeholder="XHERMES_TOKEN" style="width:190px" />
+      <span id="statusBadge" class="pill"><span class="status-dot"></span><span id="statusBadgeText">Bağlı Değil</span></span>
+      <div class="token-field">
+        <input id="tokenInput" type="password" placeholder="XHERMES_TOKEN" autocomplete="off" />
+        <button id="toggleTokenVisBtn" class="eye-btn" type="button" title="Token'ı göster/gizle">👁</button>
+      </div>
       <button id="connectBtn">Bağlan</button>
-      <button id="refreshBtn" class="secondary" disabled>Yenile</button>
-      <button id="settingsBtn" class="secondary">Ayarlar &amp; MCP</button>
+      <button id="refreshBtn" class="secondary" disabled title="Cihaz verilerini yenile">↻ Yenile</button>
+      <button id="settingsBtn" class="secondary">⚙ Ayarlar &amp; MCP</button>
     </div>
   </header>
 
@@ -33,23 +36,36 @@
       <div class="sidebar-section">
         <div class="section-title">
           <span>Bağlı Cihazlar</span>
-          <span id="deviceCountBadge">0</span>
+          <span id="deviceCountBadge" class="pill" style="padding:1px 7px;font-size:10px">0</span>
         </div>
-        <div id="deviceList" class="form-stack" style="margin-bottom:0">
-          <small style="color:var(--dim)">Önce sunucuya bağlanın</small>
+        <div id="deviceList" class="form-stack">
+          <div class="empty-state">Önce sunucuya bağlanın</div>
         </div>
+        <div id="deviceTelemetry" class="device-telemetry"></div>
       </div>
 
       <div class="tabs">
-        <button class="tab-btn active" data-tab="scripts">Betikler</button>
-        <button class="tab-btn" data-tab="bundles">Modüller</button>
-        <button class="tab-btn" data-tab="configs">Uyg.</button>
-        <button class="tab-btn" data-tab="libs">.so</button>
+        <button class="tab-btn active" data-tab="scripts">
+          <span>Betikler</span>
+          <span id="tabCountScripts" class="tab-count">0</span>
+        </button>
+        <button class="tab-btn" data-tab="bundles">
+          <span>Modüller</span>
+          <span id="tabCountBundles" class="tab-count">0</span>
+        </button>
+        <button class="tab-btn" data-tab="configs">
+          <span>Uyg.</span>
+          <span id="tabCountConfigs" class="tab-count">0</span>
+        </button>
+        <button class="tab-btn" data-tab="libs">
+          <span>.so</span>
+          <span id="tabCountLibs" class="tab-count">0</span>
+        </button>
       </div>
 
       <!-- Scripts Tab -->
       <div id="tab-scripts" class="sidebar-scroll">
-        <div class="form-stack">
+        <div class="panel-card form-stack">
           <input id="newScriptNameInput" type="text" placeholder="Yeni script adı..." />
           <div class="row">
             <select id="newScriptTypeSelect" style="flex:1">
@@ -59,35 +75,51 @@
             <button id="createScriptBtn" class="small" disabled>+ Oluştur</button>
           </div>
         </div>
+        <input id="scriptSearchInput" type="search" placeholder="Betik ara..." />
         <div id="scriptList" class="form-stack">
-          <small style="color:var(--dim)">Cihaz seçilmedi</small>
+          <div class="empty-state">Cihaz seçilmedi</div>
         </div>
       </div>
 
       <!-- Bundles (Modules) Tab -->
       <div id="tab-bundles" class="sidebar-scroll" style="display:none">
-        <div class="form-stack">
-          <input id="bundleFileInput" type="file" accept=".zip,.xhermes" />
-          <button id="installBundleBtn" class="small" disabled>Paket Yükle (.zip / .xhermes)</button>
+        <div class="panel-card form-stack">
+          <label id="bundleDropzone" class="dropzone" for="bundleFileInput">
+            <div class="dz-title">📦 Paket Seç veya Sürükle</div>
+            <div id="bundleFileLabel" class="dz-sub">.xhermes veya .zip paketi (manifest.json)</div>
+            <input id="bundleFileInput" type="file" accept=".zip,.xhermes" />
+          </label>
+          <button id="installBundleBtn" class="small" disabled>Cihaza Kur (.xhermes / .zip)</button>
         </div>
         <div id="bundleList" class="form-stack">
-          <small style="color:var(--dim)">Kurulu modül paketi yok</small>
+          <div class="empty-state">Kurulu modül paketi yok</div>
         </div>
       </div>
 
       <!-- Target Apps Tab -->
       <div id="tab-configs" class="sidebar-scroll" style="display:none">
+        <div class="panel-card form-stack">
+          <div class="row">
+            <input id="newPkgInput" type="text" placeholder="com.hedef.uygulama" style="flex:1" />
+            <button id="addPkgBtn" class="small" disabled>+ Ekle</button>
+          </div>
+        </div>
+        <input id="configSearchInput" type="search" placeholder="Paket adı filtrele..." />
         <div id="configList" class="form-stack">
-          <small style="color:var(--dim)">Cihaz seçilmedi</small>
+          <div class="empty-state">Cihaz seçilmedi</div>
         </div>
       </div>
 
       <!-- Dynamic Libraries Tab -->
       <div id="tab-libs" class="sidebar-scroll" style="display:none">
-        <div class="form-stack">
-          <input id="soNameInput" type="text" placeholder="Özel Ad (opsiyonel)" />
-          <input id="soExportInput" type="text" placeholder="Hermes Export (opsiyonel)" />
-          <input id="soFileInput" type="file" accept=".so" />
+        <div class="panel-card form-stack">
+          <input id="soNameInput" type="text" placeholder="Özel Ad (opsiyonel, örn: libsum.so)" />
+          <input id="soExportInput" type="text" placeholder="Hermes Export Adı (opsiyonel)" />
+          <label id="soDropzone" class="dropzone" for="soFileInput">
+            <div class="dz-title">🧬 .so Kütüphanesi Seç / Sürükle</div>
+            <div id="soFileLabel" class="dz-sub">ELF shared library (.so)</div>
+            <input id="soFileInput" type="file" accept=".so" />
+          </label>
           <div class="row">
             <select id="soStageSelect" style="flex:1">
               <option value="before_bundle">before_bundle</option>
@@ -101,10 +133,10 @@
               <option value="x86_64">x86_64</option>
             </select>
           </div>
-          <button id="uploadSoBtn" class="small" disabled>.so Yükle</button>
+          <button id="uploadSoBtn" class="small" disabled>.so Cihaza Yükle</button>
         </div>
         <div id="libList" class="form-stack">
-          <small style="color:var(--dim)">Kütüphane yok</small>
+          <div class="empty-state">Kütüphane yok</div>
         </div>
       </div>
     </aside>
@@ -117,22 +149,26 @@
           <span id="editorTypePill" class="pill" style="display:none">PRE</span>
           <span id="dirtyDot" class="dirty-dot">● Kaydedilmedi</span>
         </div>
-        <div class="row">
+        <div class="row" style="flex-wrap:wrap">
+          <button id="wrapToggleBtn" class="secondary small" title="Satır kaydırmayı aç/kapat">Kaydır: Kapalı</button>
+          <button id="copyCodeBtn" class="secondary small" disabled title="Kodu panoya kopyala">Kopyala</button>
+          <button id="downloadCodeBtn" class="secondary small" disabled title=".js olarak indir">İndir</button>
           <button id="deleteScriptBtn" class="danger small" style="display:none">Sil</button>
-          <button id="saveScriptBtn" disabled>Telefona Kaydet (Ctrl+S)</button>
+          <button id="saveScriptBtn" disabled>Kaydet (Ctrl+S)</button>
         </div>
       </div>
 
       <div class="snippet-bar">
-        <span style="font-size:11px;color:var(--dim)">Hızlı Ekle:</span>
+        <span style="font-size:11px;color:var(--dim);flex-shrink:0">Hızlı Ekle:</span>
         <button class="snippet-btn" data-snippet="globalThis.__XHermes">__XHermes</button>
         <button class="snippet-btn" data-snippet='const fn = globalThis.__XHermes.bind("libsum.so", "sum", "i32", ["i32", "i32"]);\nconst res = await fn(3, 5);\nconsole.log(res);'>FFI bind()</button>
+        <button class="snippet-btn" data-snippet='const fnStr = globalThis.__XHermes.bind("libdemo.so", "hello", "str", ["str"]);\nconsole.log(await fnStr("world"));'>FFI str</button>
         <button class="snippet-btn" data-snippet='await globalThis.__XHermes.hasSymbol("libsum.so", "sum");'>hasSymbol()</button>
         <button class="snippet-btn" data-snippet='console.log("[XHermes]", );'>console.log()</button>
         <button class="snippet-btn" data-snippet="(async function() {\n  \n})();">async IIFE</button>
       </div>
 
-      <div class="code-shell">
+      <div id="codeShell" class="code-shell">
         <div id="gutter" class="gutter">1</div>
         <div class="code-stage">
           <pre id="codeHighlight" class="code-highlight" aria-hidden="true"></pre>
@@ -154,10 +190,14 @@
         <span id="fileSizeStatus">0 satır • 0.0 KB • JavaScript</span>
       </div>
 
-      <div class="console-drawer">
-        <div class="console-header">
-          <span>CANLI OLAY GÜNLÜĞÜ</span>
-          <button id="clearLogBtn" class="secondary small">Temizle</button>
+      <div id="consoleDrawer" class="console-drawer">
+        <div id="consoleHeader" class="console-header">
+          <div class="row">
+            <span id="consoleToggleIcon">▾</span>
+            <span>CANLI OLAY GÜNLÜĞÜ</span>
+            <span id="logCountPill" class="pill" style="padding:0 6px;font-size:10px">0</span>
+          </div>
+          <button id="clearLogBtn" class="secondary small" type="button">Temizle</button>
         </div>
         <div id="logBox" class="console-body"></div>
       </div>
@@ -168,43 +208,59 @@
   <div id="settingsModal" class="modal-backdrop">
     <div class="modal">
       <div class="row" style="justify-content:space-between">
-        <h2>Sunucu Ayarları, TLS &amp; MCP</h2>
+        <h2>Sunucu Ayarları, Bağlantı &amp; MCP</h2>
         <button id="closeModalBtn" class="secondary small">Kapat</button>
       </div>
 
-      <div>
-        <div class="section-title">Sabit Auth Token Ayarla</div>
+      <div class="modal-section">
+        <div class="section-title">Android Uygulaması İçin Hızlı Bağlantı</div>
         <p style="margin:0 0 8px;font-size:12px;color:var(--muted)">
-          Belirlenen token <code>xhermes-server.config.json</code> dosyasına kaydedilir ve sunucu yeniden başlatıldığında sabit kalır.
+          XHermes Android → <strong>Ayarlar → Uzak Bağlantı</strong> bölümüne aşağıdaki sunucu adresini yapıştırın (ngrok veya yerel ağ ile otomatik uyumludur):
         </p>
         <div class="row">
-          <input id="fixedTokenInput" type="text" placeholder="Yeni sabit token (en az 6 karakter)" style="flex:1" />
-          <button id="saveFixedTokenBtn">Sabit Token Kaydet</button>
+          <input id="deviceWsUrlBox" type="text" readonly style="flex:1;font-family:var(--mono);font-size:12px" />
+          <button id="copyDeviceUrlBtn" class="secondary small">Adresi Kopyala</button>
         </div>
       </div>
 
-      <div>
-        <div class="section-title">HTTPS / WSS (TLS) Yapılandırması</div>
+      <div class="modal-section">
+        <div class="section-title">Sabit Auth Token Ayarla</div>
         <p style="margin:0 0 8px;font-size:12px;color:var(--muted)">
-          TLS varsayılan olarak kapalıdır (<code>ENABLE_HTTPS=false</code>). Etkinleştirmek için ortam değişkenlerini ayarlayıp sunucuyu yeniden başlatın:
+          Belirlenen token sunucunun kalıcı yapılandırma dosyasına kaydedilir ve yeniden başlatmalarda sabit kalır.
         </p>
-        <pre class="code-box">ENABLE_HTTPS=true
-TLS_CERT_PATH=./certs/fullchain.pem
-TLS_KEY_PATH=./certs/privkey.pem</pre>
+        <div class="row">
+          <input id="fixedTokenInput" type="text" placeholder="Yeni sabit token (en az 6 karakter)" style="flex:1" />
+          <button id="saveFixedTokenBtn">Kaydet</button>
+        </div>
       </div>
 
-      <div>
-        <div class="section-title">MCP (Model Context Protocol) İstemci Yapılandırması</div>
+      <div class="modal-section">
+        <div class="section-title">HTTPS / WSS (TLS) Yapılandırması</div>
+        <p style="margin:0 0 8px;font-size:12px;color:var(--muted)">
+          TLS varsayılan olarak kapalıdır. Global CLI veya ortam değişkenleriyle etkinleştirebilirsiniz:
+        </p>
+        <pre class="code-box">xhermes-server --https --cert ./certs/fullchain.pem --key ./certs/privkey.pem</pre>
+      </div>
+
+      <div class="modal-section">
+        <div class="section-title">
+          <span>MCP (Model Context Protocol) İstemci Yapılandırması</span>
+          <span id="mcpToolsCountBadge" class="pill info" style="padding:1px 7px;font-size:10px">15 araç</span>
+        </div>
         <p style="margin:0 0 8px;font-size:12px;color:var(--muted)">
           AI istemcilerinizi (Antigravity, Claude, Cursor vb.) doğrudan bu sunucunun <code>/mcp</code> ucuna bağlayabilirsiniz:
         </p>
         <pre id="mcpSnippetBox" class="code-box"></pre>
-        <div class="row" style="margin-top:8px">
+        <div id="mcpToolsList" class="mcp-tool-chips"></div>
+        <div class="row" style="margin-top:10px">
           <button id="copyMcpBtn" class="secondary small">MCP JSON Kopyala</button>
         </div>
       </div>
     </div>
   </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="toast-container"></div>
 
   <script src="/app.js"></script>
 </body>
