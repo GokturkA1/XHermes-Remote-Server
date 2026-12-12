@@ -9,17 +9,20 @@
 - **Relay / Hub Mimarisi**:
   - Android cihaz sunucuya dışa doğru WebSocket bağlantısı açar (`/ws/device`); telefonda port açmaya gerek kalmadan yerel ağda veya uzak sunucuda çalışır.
   - Masaüstü istemciler (VS Code, Web Studio) `/ws/client` üzerinden bağlanarak cihazlara RPC çağrıları yönlendirir ve canlı olay bildirimleri alır.
-- **Gelişmiş Web Studio & Renkli JS Kod Editörü**:
-  - Sözdizimi renklendirmeli, satır numaralı, `Tab` girintili, `Ctrl+S` kısayollu ve hızlı FFI şablon düğmeli çevrimdışı JavaScript editörü.
-  - Betik oluşturma/düzenleme/silme, hedef uygulama ayarlarını canlı açıp kapatma, `.so` kütüphanesi yükleme/yönetme, **Modüller (Bundle Paketleri)** sekmesinden `.zip`/`.xhermes` paket yükleme/aktif-pasif/silme ve canlı olay günlüğü.
+- **Gelişmiş Web Studio, Bağlamsal Detay Ekranları & Renkli JS Kod Editörü**:
+  - Sözdizimi renklendirmeli, hizalı satır numaralı, `Tab` girintili, `Ctrl+S`, **Kaydet & ↻ (Hedefi Yeniden Başlat)** ve hızlı FFI şablon düğmeli çevrimdışı JavaScript editörü (yalnızca bir betik seçildiğinde açılır).
+  - **Modül Detay Ekranı**: Bir `.xhermes`/`.zip` modülüne tıklandığında metadata, hedef ayarları, gömülü `.so` listesi ve Pre/Post betik önizlemelerini gösterir.
+  - **`.so` Kütüphane & ELF Sembol Ekranı**: Bir `.so` kütüphanesine tıklandığında cihazdan çekilen `.dynsym` dışa aktarılan sembolleri aratır ve tek tıkla `globalThis.__XHermes.bind(...)` kopyalar.
+  - **Cihaz Uygulamaları Ekranı (`Uyg.`)**: Telefondaki yüklü uygulamaları (RN filtresi, arama, tek tıkla ekle/aç/kapat ve **↻ Yeniden Başlat**) listeler ve tüm hedef ayarlarını yönetir.
+  - **Canlı Cihaz Logları & Yedekleme**: Alt konsol çekmecesinden cihaz logcat akışını başlatıp durdurabilir (`XHermes / JS / FFI / Hata` filtreli + `.log` dışa aktarma), Ayarlar penceresinden tek tıkla **Yedek İndir / Yedek Yükle (`.json`)** yapabilirsiniz.
 - **Sabit Auth Token Yönetimi**:
-  - `XHERMES_TOKEN` ortam değişkeniyle veya Web Studio içindeki **Ayarlar & MCP** penceresinden (`POST /api/v1/settings/token`) `xhermes-server.config.json` dosyasına kalıcı sabit token tanımlanabilir.
+  - `XHERMES_TOKEN` ortam değişkeniyle veya Web Studio içindeki **Ayarlar & MCP** penceresinden (`POST /api/v1/settings/token`) kalıcı sabit token tanımlanabilir.
 - **Opsiyonel HTTPS & WSS (TLS) Desteği (Varsayılan Kapalı)**:
   - `ENABLE_HTTPS=true`, `TLS_CERT_PATH` ve `TLS_KEY_PATH` ayarlandığında sunucu otomatik olarak **HTTPS** ve **WSS** modunda başlar.
 - **Yerleşik MCP (Model Context Protocol) Sunucusu (`/mcp`)**:
-  - `ENABLE_MCP=true` (varsayılan açık) ile `POST /mcp` (Streamable HTTP JSON-RPC 2.0, Bearer token korumalı) üzerinden AI istemcilerine 15 hazır araç sunar (`xhermes_list_devices`, `xhermes_list_scripts`, `xhermes_get_script`, `xhermes_upsert_script`, `xhermes_delete_script`, `xhermes_list_configs`, `xhermes_toggle_config`, `xhermes_list_libraries`, `xhermes_upload_library`, `xhermes_list_bundles`, `xhermes_install_bundle`, `xhermes_toggle_bundle`, `xhermes_delete_bundle`, `xhermes_list_apps`, `xhermes_get_status`).
+  - `ENABLE_MCP=true` (varsayılan açık) ile `POST /mcp` (Streamable HTTP JSON-RPC 2.0, Bearer token korumalı) üzerinden AI istemcilerine **22 hazır araç** sunar (`xhermes_list_devices`, `xhermes_get_status`, `xhermes_list_scripts`, `xhermes_get_script`, `xhermes_upsert_script`, `xhermes_delete_script`, `xhermes_list_configs`, `xhermes_toggle_config`, `xhermes_list_libraries`, `xhermes_list_library_symbols`, `xhermes_upload_library`, `xhermes_list_bundles`, `xhermes_install_bundle`, `xhermes_toggle_bundle`, `xhermes_delete_bundle`, `xhermes_list_apps`, `xhermes_restart_app`, `xhermes_start_log_stream`, `xhermes_stop_log_stream`, `xhermes_get_logs`, `xhermes_export_backup`, `xhermes_import_backup`).
 - **XHMP v1 Protokolü & 64 MB Payload**:
-  - İsim uzaylı RPC yönlendirme (`devices.*`, `scripts.*`, `configs.*`, `libs.*`, `bundles.*`, `apps.*`, `status.read`) ve büyük `.so` / `.zip` paketleri için 64 MB WebSocket limiti.
+  - İsim uzaylı RPC yönlendirme (`devices.*`, `scripts.*`, `configs.*`, `libs.*`, `bundles.*`, `apps.*`, `logs.*`, `backup.*`, `status.read`), cihaz başına 300 satırlık canlı log önbelleği ve büyük `.so` / `.zip` paketleri için 64 MB WebSocket limiti.
 
 ---
 
