@@ -222,6 +222,7 @@
       </div>
 
       <div id="consoleDrawer" class="console-drawer">
+        <div id="consoleResizeHandle" class="console-resize-handle" title="Sürükleyerek konsol yüksekliğini ayarla (çift tıkla: sıfırla)"></div>
         <div id="consoleHeader" class="console-header">
           <div class="row">
             <span id="consoleToggleIcon">▾</span>
@@ -242,7 +243,7 @@
           </div>
         </div>
         <div id="logBox" class="console-body"></div>
-        <div class="row" style="padding:6px 10px;gap:6px;border-top:1px solid var(--border);background:var(--surface-2)">
+        <div class="row console-repl-bar" style="padding:6px 10px;gap:6px;border-top:1px solid var(--border);background:var(--surface-2)">
           <span style="font-family:var(--mono);font-size:11px;color:var(--accent);font-weight:700">REPL</span>
           <select id="replPkgSelect" class="small" style="width:auto;max-width:210px;padding:4px 8px;font-size:11px" title="Hedef uygulama paketi">
             <option value="">Hedef paket…</option>

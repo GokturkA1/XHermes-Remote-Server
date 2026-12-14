@@ -115,6 +115,7 @@
   const cursorStatus = $('cursorStatus');
   const fileSizeStatus = $('fileSizeStatus');
   const consoleDrawer = $('consoleDrawer');
+  const consoleResizeHandle = $('consoleResizeHandle');
   const consoleHeader = $('consoleHeader');
   const consoleToggleIcon = $('consoleToggleIcon');
   const logCountPill = $('logCountPill');
@@ -211,7 +212,63 @@
     tabCountLibs.textContent = String(libs.length);
   }
 
-  // ── Console Collapse / Clear / Device Log Stream / Export ────────────────
+  // ── Console Resize / Collapse / Clear / Device Log Stream / Export ───────
+  const DEFAULT_CONSOLE_HEIGHT = 190;
+  function applyConsoleHeight(px, persist = false) {
+    const maxH = Math.max(220, Math.round(window.innerHeight * 0.78));
+    const clamped = Math.max(110, Math.min(maxH, Math.round(px)));
+    consoleDrawer.style.height = `${clamped}px`;
+    if (persist) {
+      try { localStorage.setItem('xhermes_console_height', String(clamped)); } catch {}
+    }
+  }
+  try {
+    const savedH = Number(localStorage.getItem('xhermes_console_height'));
+    if (Number.isFinite(savedH) && savedH >= 110) applyConsoleHeight(savedH, false);
+  } catch {}
+
+  if (consoleResizeHandle) {
+    let dragging = false;
+    let startY = 0;
+    let startH = DEFAULT_CONSOLE_HEIGHT;
+
+    consoleResizeHandle.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (consoleDrawer.classList.contains('collapsed')) {
+        consoleDrawer.classList.remove('collapsed');
+        consoleToggleIcon.textContent = '▾';
+      }
+      dragging = true;
+      startY = e.clientY;
+      startH = consoleDrawer.getBoundingClientRect().height || DEFAULT_CONSOLE_HEIGHT;
+      consoleDrawer.classList.add('resizing');
+      consoleResizeHandle.setPointerCapture?.(e.pointerId);
+    });
+
+    consoleResizeHandle.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const delta = startY - e.clientY;
+      applyConsoleHeight(startH + delta, false);
+    });
+
+    const endDrag = (e) => {
+      if (!dragging) return;
+      dragging = false;
+      consoleDrawer.classList.remove('resizing');
+      consoleResizeHandle.releasePointerCapture?.(e.pointerId);
+      const finalH = consoleDrawer.getBoundingClientRect().height;
+      if (finalH >= 110) applyConsoleHeight(finalH, true);
+    };
+    consoleResizeHandle.addEventListener('pointerup', endDrag);
+    consoleResizeHandle.addEventListener('pointercancel', endDrag);
+
+    consoleResizeHandle.addEventListener('dblclick', () => {
+      consoleDrawer.classList.remove('collapsed');
+      consoleToggleIcon.textContent = '▾';
+      applyConsoleHeight(DEFAULT_CONSOLE_HEIGHT, true);
+    });
+  }
+
   consoleHeader.onclick = (e) => {
     if (e.target.closest('button, select')) return;
     const collapsed = consoleDrawer.classList.toggle('collapsed');

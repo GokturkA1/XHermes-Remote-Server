@@ -511,15 +511,59 @@ button.icon-only { padding: 5px 8px; border-radius: 8px; }
 
 /* Console Drawer */
 .console-drawer {
-  height: 136px;
+  height: 190px;
+  min-height: 40px;
+  max-height: 78vh;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
   background: var(--surface);
   border-top: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  transition: height 0.18s ease;
+  overflow: hidden;
+  transition: height 0.16s ease;
 }
-.console-drawer.collapsed { height: 34px; }
+.console-drawer.resizing {
+  transition: none;
+  user-select: none;
+}
+.console-drawer.collapsed {
+  height: 40px !important;
+}
+.console-drawer.collapsed .console-body,
+.console-drawer.collapsed .console-repl-bar {
+  display: none;
+}
+.console-resize-handle {
+  height: 6px;
+  width: 100%;
+  flex-shrink: 0;
+  cursor: ns-resize;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s;
+}
+.console-resize-handle::after {
+  content: '';
+  width: 42px;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(208, 188, 255, 0.22);
+  transition: background 0.15s, width 0.15s;
+}
+.console-resize-handle:hover,
+.console-drawer.resizing .console-resize-handle {
+  background: rgba(208, 188, 255, 0.1);
+}
+.console-resize-handle:hover::after,
+.console-drawer.resizing .console-resize-handle::after {
+  width: 68px;
+  background: var(--accent);
+}
 .console-header {
   height: 34px;
   padding: 0 14px;
@@ -534,17 +578,41 @@ button.icon-only { padding: 5px 8px; border-radius: 8px; }
   cursor: pointer;
   user-select: none;
   flex-shrink: 0;
+  min-width: 0;
 }
 .console-body {
   flex: 1;
+  min-height: 0;
+  min-width: 0;
+  max-width: 100%;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 8px 14px;
   font-family: var(--mono);
   font-size: 11.5px;
   line-height: 19px;
 }
-.log-line { display: flex; gap: 8px; color: var(--muted); }
+.console-repl-bar {
+  flex-shrink: 0;
+  min-width: 0;
+  max-width: 100%;
+}
+.log-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--muted);
+  min-width: 0;
+  max-width: 100%;
+}
 .log-line .ts { color: var(--dim); flex-shrink: 0; }
+.log-line .msg {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
 .log-line.ok .msg { color: var(--success); }
 .log-line.err .msg { color: var(--error); }
 .log-line.warn .msg { color: var(--warning); }

@@ -1,4 +1,4 @@
-# XHermes-Remote-Server (v1.9.1)
+# XHermes-Remote-Server (v1.9.2)
 
 **XHermes** Android uygulaması ile **XHermes-VSCode** uzantısı, tarayıcı tabanlı **Web Studio** ve **MCP (Model Context Protocol)** AI istemcileri arasında köprü kuran, **XHMP v1 (JSON-RPC 2.0 over WebSocket + REST + MCP)** tabanlı uzak yönetim sunucusu.
 
