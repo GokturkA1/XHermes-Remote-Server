@@ -11,7 +11,7 @@
   - Masaüstü istemciler (VS Code, Web Studio) `/ws/client` üzerinden bağlanarak cihazlara RPC çağrıları yönlendirir ve canlı olay bildirimleri alır.
 - **Gelişmiş Web Studio, Bağlamsal Detay Ekranları & Renkli JS Kod Editörü**:
   - Sözdizimi renklendirmeli, hizalı satır numaralı, `Tab` girintili, `Ctrl+S`, **Kaydet & ↻ (Hedefi Yeniden Başlat)** ve hızlı FFI şablon düğmeli çevrimdışı JavaScript editörü (yalnızca bir betik seçildiğinde açılır).
-  - **Modül Detay Ekranı**: Bir `.xhermes`/`.zip` modülüne tıklandığında metadata, hedef ayarları, gömülü `.so` listesi ve Pre/Post betik önizlemelerini gösterir.
+  - **Modül Detay Ekranı**: Bir `.xhermes`/`.zip` modülüne tıklandığında metadata, hedef ayarları, modül seçenekleri (`manifest.json` `options` formu), gömülü `.so` listesi, Pre/Post betik önizlemeleri ve **↻ Hedef Uygulamayı Yeniden Başlat** kontrolünü gösterir.
   - **`.so` Kütüphane & ELF Sembol Ekranı**: Bir `.so` kütüphanesine tıklandığında cihazdan çekilen `.dynsym` dışa aktarılan sembolleri aratır ve tek tıkla `globalThis.__XHermes.bind(...)` kopyalar.
   - **Cihaz Uygulamaları Ekranı (`Uyg.`)**: Telefondaki yüklü uygulamaları (RN filtresi, arama, tek tıkla ekle/aç/kapat ve **↻ Yeniden Başlat**) listeler ve tüm hedef ayarlarını yönetir.
   - **Canlı Cihaz Logları & Yedekleme**: Alt konsol çekmecesinden cihaz logcat akışını başlatıp durdurabilir (`XHermes / JS / FFI / Hata` filtreli + `.log` dışa aktarma), Ayarlar penceresinden tek tıkla **Yedek İndir / Yedek Yükle (`.json`)** yapabilirsiniz.
@@ -49,16 +49,18 @@ Kurulum yapmadan doğrudan `npx` ile de çalıştırabilirsiniz:
 npx xhermes-remote-server
 ```
 
-### CLI Parametreleri
-| Parametre | Açıklama |
+### CLI Komutları ve Parametreleri
+| Komut / Parametre | Açıklama |
 | :--- | :--- |
+| `pack <klasör> [-o <dosya>]` | `manifest.json` doğrulaması yaparak klasörü `.xhermes` paketine dönüştürür |
 | `-p, --port <port>` | HTTP/WS portu (varsayılan: `8787`) |
 | `-H, --host <host>` | Dinlenecek ağ arayüzü (varsayılan: `0.0.0.0`) |
 | `-t, --token <token>` | Cihaz, Web Studio, VS Code ve MCP erişim token'ı |
 | `--save-token` | `--token` ile verilen sabit token'ı ayar dosyasına kalıcı yazar |
 | `-c, --config <path>` | Kalıcı ayar JSON dosyası yolu (varsayılan: `~/.xhermes/server.config.json`) |
 | `--https --cert <p> --key <p>` | Opsiyonel HTTPS / WSS TLS modunu etkinleştirir |
-| `--no-mcp` | Yerleşik `/mcp` ucunu kapatır |
+| `--passphrase <str>` | Opsiyonel TLS özel anahtar parolası |
+| `--mcp` / `--no-mcp` | Yerleşik `/mcp` ucunu açıkça açar veya kapatır |
 | `--rpc-timeout <ms>` | Cihaz RPC zaman aşımı (varsayılan: `60000`) |
 | `-v, --version` / `-h, --help` | Sürüm / yardım çıktısı |
 
@@ -74,15 +76,21 @@ npm run build
 npm start
 ```
 
-Sunucu ilk açılışta `XHERMES_TOKEN` ortam değişkeni verilmemişse otomatik olarak güvenli bir rastgele token üretir ve konsola yazar.
+Sunucu ilk açılışta `XHERMES_TOKEN` ortam değişkeni veya kayıtlı bir ayar bulunmazsa otomatik olarak güvenli bir rastgele token üretir, konsola yazar ve sonraki açılışlarda sabit kalması için `~/.xhermes/server.config.json` dosyasına kaydeder.
 
 ### Ortam Değişkenleri (`.env.example`)
 | Değişken | Varsayılan | Açıklama |
 | :--- | :--- | :--- |
 | `PORT` | `8787` | HTTP & WebSocket portu |
 | `HOST` | `0.0.0.0` | Dinlenecek ağ arayüzü |
-| `XHERMES_TOKEN` | *(otomatik)* | Cihaz ve istemci kimlik doğrulama token'ı |
+| `XHERMES_TOKEN` | *(otomatik / kayıtlı)* | Cihaz, istemci ve MCP kimlik doğrulama token'ı |
+| `XHERMES_CONFIG_PATH` | `~/.xhermes/server.config.json` | Kalıcı sunucu yapılandırma dosyası yolu |
 | `RPC_TIMEOUT_MS` | `60000` | Cihaz RPC yönlendirme zaman aşımı (ms) |
+| `ENABLE_HTTPS` | `false` | HTTPS / WSS TLS modunu etkinleştirir (`true` / `1`) |
+| `TLS_CERT_PATH` | *(boş)* | TLS sertifika dosyası yolu (`ENABLE_HTTPS=true` iken gerekli) |
+| `TLS_KEY_PATH` | *(boş)* | TLS özel anahtar dosyası yolu (`ENABLE_HTTPS=true` iken gerekli) |
+| `TLS_PASSPHRASE` | *(boş)* | Opsiyonel TLS özel anahtar parolası |
+| `ENABLE_MCP` | `true` | Yerleşik `/mcp` ucunu etkinleştirir (`false` ile kapatılabilir) |
 
 > **USB ile Kolay Bağlantı İpucu:** Yerel ağda güvenlik duvarı engeli yaşıyorsanız telefon USB ile bağlıyken `adb reverse tcp:8787 tcp:8787` çalıştırıp XHermes uygulamasında sunucu adresi olarak `ws://127.0.0.1:8787` kullanabilirsiniz.
 

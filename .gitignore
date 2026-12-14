@@ -4,6 +4,7 @@ build/
 coverage/
 .env
 .env.*
+!.env.example
 xhermes-server.config.json
 *.log
 .DS_Store
