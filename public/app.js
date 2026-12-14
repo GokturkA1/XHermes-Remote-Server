@@ -42,6 +42,9 @@
   const closeModalBtn = $('closeModalBtn');
   const deviceWsUrlBox = $('deviceWsUrlBox');
   const copyDeviceUrlBtn = $('copyDeviceUrlBtn');
+  const copyPairUriBtn = $('copyPairUriBtn');
+  const pairQrContainer = $('pairQrContainer');
+  const pairQrHint = $('pairQrHint');
   const fixedTokenInput = $('fixedTokenInput');
   const saveFixedTokenBtn = $('saveFixedTokenBtn');
   const mcpSnippetBox = $('mcpSnippetBox');
@@ -584,17 +587,38 @@
     } catch {}
   }
 
-  function updateModalSnippets() {
+  function buildPairUri() {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    deviceWsUrlBox.value = `${proto}//${location.host}`;
+    const wsUrl = `${proto}//${location.host}`;
+    const tok = tokenInput.value.trim();
+    const params = new URLSearchParams({ url: wsUrl });
+    if (tok) params.set('token', tok);
+    return { wsUrl, tok, uri: `xhermes://pair?${params.toString()}` };
+  }
 
-    const tok = tokenInput.value.trim() || '<XHERMES_TOKEN>';
+  function updateModalSnippets() {
+    const { wsUrl, tok, uri } = buildPairUri();
+    deviceWsUrlBox.value = wsUrl;
+
+    if (pairQrContainer && window.XHermesQR) {
+      try {
+        pairQrContainer.innerHTML = window.XHermesQR.renderQrSvg(uri, { quietZone: 2 });
+        if (pairQrHint) {
+          pairQrHint.textContent = tok
+            ? 'QR kodu sunucu adresini ve aktif Auth Token bilgisini içerir.'
+            : 'İpucu: Üstteki Token alanına erişim tokenını girerseniz QR koda otomatik eklenir.';
+        }
+      } catch (err) {
+        pairQrContainer.innerHTML = `<span style="color:#b00020;font-size:11px;padding:6px;text-align:center">QR üretilemedi</span>`;
+      }
+    }
+
     const snippet = {
       mcpServers: {
         xhermes: {
           url: `${location.origin}/mcp`,
           headers: {
-            Authorization: `Bearer ${tok}`,
+            Authorization: `Bearer ${tok || '<XHERMES_TOKEN>'}`,
           },
         },
       },
@@ -620,6 +644,14 @@
     await navigator.clipboard.writeText(deviceWsUrlBox.value);
     toast('Sunucu adresi panoya kopyalandı', 'ok');
   };
+
+  if (copyPairUriBtn) {
+    copyPairUriBtn.onclick = async () => {
+      const { uri } = buildPairUri();
+      await navigator.clipboard.writeText(uri);
+      toast('Eşleştirme linki (xhermes://pair) panoya kopyalandı', 'ok');
+    };
+  }
 
   copyMcpBtn.onclick = async () => {
     await navigator.clipboard.writeText(mcpSnippetBox.textContent);
@@ -1296,6 +1328,69 @@
               </div>
             </div>
           ` : ''}
+          ${(() => {
+            const autoFg = libs.find((l) => (l.name || '').toLowerCase().includes('frida') || (l.fileName || '').toLowerCase().includes('frida') || (l.name || '').toLowerCase().includes('gadget'));
+            const fg = Object.assign({
+              enabled: false,
+              libraryId: autoFg?.id || null,
+              mode: 'listen',
+              address: '127.0.0.1',
+              port: 27042,
+              scriptCode: "console.log('[XHermes] Frida Gadget script active');",
+              loadStage: 'early',
+            }, activeCfg.fridaGadget || {});
+            return `
+              <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
+                <div class="row" style="justify-content:space-between;margin-bottom:8px">
+                  <div>
+                    <strong style="font-size:13px">Frida Gadget Hazır Modu</strong>
+                    <div style="font-size:11px;color:var(--muted)">Otomatik libfrida-gadget.config.so üretir ve hedef sürece enjekte eder.</div>
+                  </div>
+                  <button id="amFgToggleBtn" class="${fg.enabled ? 'success' : 'secondary'} small" type="button">${fg.enabled ? 'Açık' : 'Kapalı'}</button>
+                </div>
+                ${fg.enabled ? `
+                  <div class="grid-2" style="gap:8px;margin-bottom:8px">
+                    <div>
+                      <div class="section-title" style="margin-bottom:4px">Gadget .so Kütüphanesi</div>
+                      <select id="amFgLibSelect" style="width:100%">
+                        <option value="">(Otomatik / Seçilmedi)</option>
+                        ${libs.map((l) => `<option value="${escHtml(l.id)}" ${fg.libraryId === l.id ? 'selected' : ''}>${escHtml(l.name)} (${escHtml(l.abi)})</option>`).join('')}
+                      </select>
+                    </div>
+                    <div>
+                      <div class="section-title" style="margin-bottom:4px">Mod &amp; Aşama</div>
+                      <div class="row" style="gap:6px">
+                        <select id="amFgModeSelect" style="flex:1">
+                          <option value="listen" ${fg.mode === 'listen' ? 'selected' : ''}>Listen (Resume)</option>
+                          <option value="wait" ${fg.mode === 'wait' ? 'selected' : ''}>Wait-on-Load</option>
+                          <option value="script" ${fg.mode === 'script' ? 'selected' : ''}>Script</option>
+                        </select>
+                        <select id="amFgStageSelect" style="flex:1">
+                          <option value="early" ${fg.loadStage === 'early' ? 'selected' : ''}>early</option>
+                          <option value="before_bundle" ${fg.loadStage === 'before_bundle' ? 'selected' : ''}>before_bundle</option>
+                          <option value="after_bundle" ${fg.loadStage === 'after_bundle' ? 'selected' : ''}>after_bundle</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                  ${fg.mode !== 'script' ? `
+                    <div class="row" style="gap:8px;margin-bottom:8px">
+                      <input id="amFgAddrInput" type="text" value="${escHtml(fg.address)}" placeholder="127.0.0.1" style="flex:2" />
+                      <input id="amFgPortInput" type="number" value="${Number(fg.port) || 27042}" placeholder="27042" style="flex:1" />
+                      <button id="amFgSaveBtn" class="small" type="button">Kaydet</button>
+                    </div>
+                  ` : `
+                    <div style="margin-bottom:8px">
+                      <textarea id="amFgScriptInput" rows="3" style="width:100%;font-family:var(--mono);font-size:12px">${escHtml(fg.scriptCode)}</textarea>
+                      <div class="row" style="justify-content:flex-end;margin-top:6px">
+                        <button id="amFgSaveBtn" class="small" type="button">Frida Script Kaydet</button>
+                      </div>
+                    </div>
+                  `}
+                ` : ''}
+              </div>
+            `;
+          })()}
         </div>
       `;
     }
@@ -1460,6 +1555,58 @@
           await selectDevice(selectedDeviceId, true);
         };
       });
+
+      const saveFridaGadget = async (patch) => {
+        const autoFg = libs.find((l) => (l.name || '').toLowerCase().includes('frida') || (l.fileName || '').toLowerCase().includes('frida') || (l.name || '').toLowerCase().includes('gadget'));
+        const curFg = Object.assign({
+          enabled: false,
+          libraryId: autoFg?.id || null,
+          mode: 'listen',
+          address: '127.0.0.1',
+          port: 27042,
+          scriptCode: "console.log('[XHermes] Frida Gadget script active');",
+          loadStage: 'early',
+        }, activeCfg.fridaGadget || {});
+        await sendRpc('configs.upsert', {
+          deviceId: selectedDeviceId,
+          config: { ...activeCfg, fridaGadget: { ...curFg, ...patch } },
+        });
+        toast('Frida Gadget ayarı güncellendi', 'ok');
+        await selectDevice(selectedDeviceId, true);
+      };
+      const fgToggle = $('amFgToggleBtn');
+      if (fgToggle) {
+        fgToggle.onclick = () => saveFridaGadget({ enabled: !activeCfg.fridaGadget?.enabled });
+      }
+      const fgLibSel = $('amFgLibSelect');
+      if (fgLibSel) {
+        fgLibSel.onchange = (e) => saveFridaGadget({ libraryId: e.target.value || null });
+      }
+      const fgModeSel = $('amFgModeSelect');
+      if (fgModeSel) {
+        fgModeSel.onchange = (e) => saveFridaGadget({ mode: e.target.value });
+      }
+      const fgStageSel = $('amFgStageSelect');
+      if (fgStageSel) {
+        fgStageSel.onchange = (e) => saveFridaGadget({ loadStage: e.target.value });
+      }
+      const fgSaveBtn = $('amFgSaveBtn');
+      if (fgSaveBtn) {
+        fgSaveBtn.onclick = () => {
+          const addrEl = $('amFgAddrInput');
+          const portEl = $('amFgPortInput');
+          const scriptEl = $('amFgScriptInput');
+          if (scriptEl) {
+            saveFridaGadget({ scriptCode: scriptEl.value });
+          } else {
+            const p = parseInt(portEl?.value || '27042', 10);
+            saveFridaGadget({
+              address: (addrEl?.value || '127.0.0.1').trim() || '127.0.0.1',
+              port: Number.isFinite(p) && p > 0 && p <= 65535 ? p : 27042,
+            });
+          }
+        };
+      }
     }
   }
 

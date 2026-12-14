@@ -1,4 +1,4 @@
-# XHermes-Remote-Server (v1.7.1)
+# XHermes-Remote-Server (v1.8.0)
 
 **XHermes** Android uygulaması ile **XHermes-VSCode** uzantısı, tarayıcı tabanlı **Web Studio** ve **MCP (Model Context Protocol)** AI istemcileri arasında köprü kuran, **XHMP v1 (JSON-RPC 2.0 over WebSocket + REST + MCP)** tabanlı uzak yönetim sunucusu.
 
@@ -13,7 +13,8 @@
   - Sözdizimi renklendirmeli, hizalı satır numaralı, `Tab` girintili, `Ctrl+S`, **Kaydet & ↻ (Hedefi Yeniden Başlat)** ve hızlı FFI şablon düğmeli çevrimdışı JavaScript editörü (yalnızca bir betik seçildiğinde açılır).
   - **Modül Detay Ekranı**: Bir `.xhermes`/`.zip` modülüne tıklandığında metadata, hedef ayarları, modül seçenekleri (`manifest.json` `options` formu), gömülü `.so` listesi, Pre/Post betik önizlemeleri ve **↻ Hedef Uygulamayı Yeniden Başlat** kontrolünü gösterir.
   - **`.so` Kütüphane & ELF Sembol Ekranı**: Bir `.so` kütüphanesine tıklandığında cihazdan çekilen `.dynsym` dışa aktarılan sembolleri aratır ve tek tıkla `globalThis.__XHermes.bind(...)` kopyalar.
-  - **Cihaz Uygulamaları Ekranı (`Uyg.`)**: Telefondaki yüklü uygulamaları (RN filtresi, arama, tek tıkla ekle/aç/kapat ve **↻ Yeniden Başlat**) listeler ve tüm hedef ayarlarını yönetir.
+  - **Cihaz Uygulamaları Ekranı (`Uyg.`)**: Telefondaki yüklü uygulamaları (RN filtresi, arama, tek tıkla ekle/aç/kapat, **Frida Gadget Hazır Modu** yapılandırması ve **↻ Yeniden Başlat**) listeler ve tüm hedef ayarlarını yönetir.
+  - **QR Kod ile Hızlı Eşleştirme (`xhermes://pair`)**: Ayarlar modalında sunucu adresi (yerel IP veya ngrok) + aktif Auth Token bilgisini içeren çevrimdışı SVG QR kodu üretir; XHermes Android uygulamasından tek dokunuşla taranarak bağlanılabilir.
   - **Canlı Cihaz Logları & Yedekleme**: Alt konsol çekmecesinden cihaz logcat akışını başlatıp durdurabilir (`XHermes / JS / FFI / Hata` filtreli + `.log` dışa aktarma), Ayarlar penceresinden tek tıkla **Yedek İndir / Yedek Yükle (`.json`)** yapabilirsiniz.
 - **Sabit Auth Token Yönetimi**:
   - `XHERMES_TOKEN` ortam değişkeniyle veya Web Studio içindeki **Ayarlar & MCP** penceresinden (`POST /api/v1/settings/token`) kalıcı sabit token tanımlanabilir.
