@@ -120,6 +120,9 @@
   const logCountPill = $('logCountPill');
   const logBox = $('logBox');
   const clearLogBtn = $('clearLogBtn');
+  const replPkgSelect = $('replPkgSelect');
+  const replCodeInput = $('replCodeInput');
+  const replRunBtn = $('replRunBtn');
   const toastContainer = $('toastContainer');
   const bundleDetailContainer = $('bundleDetailContainer');
   const libDetailContainer = $('libDetailContainer');
@@ -221,6 +224,54 @@
     logCount = 0;
     logCountPill.textContent = '0';
   };
+
+  function refreshReplPackageOptions() {
+    if (!replPkgSelect) return;
+    const prev = replPkgSelect.value;
+    const pkgs = Array.from(
+      new Set([
+        ...configs.filter((c) => c.enabled).map((c) => c.targetPackage),
+        ...configs.map((c) => c.targetPackage),
+      ].filter(Boolean)),
+    );
+    replPkgSelect.innerHTML = pkgs.length
+      ? pkgs.map((p) => `<option value="${escHtml(p)}" ${p === prev ? 'selected' : ''}>${escHtml(p)}</option>`).join('')
+      : '<option value="">Hedef paket…</option>';
+  }
+
+  async function runHermesRepl() {
+    if (!selectedDeviceId) return toast('Önce bağlı bir Android cihaz seçin.', 'warn');
+    const pkg = (replPkgSelect?.value || '').trim();
+    const code = (replCodeInput?.value || '').trim();
+    if (!pkg) return toast('REPL için önce bir hedef uygulama seçin.', 'warn');
+    if (!code) return;
+    consoleDrawer.classList.remove('collapsed');
+    log(`[REPL > ${pkg}] ${code}`, 'info', 'js');
+    if (replRunBtn) replRunBtn.disabled = true;
+    try {
+      const res = await sendRpc('repl.eval', { deviceId: selectedDeviceId, packageName: pkg, code, timeoutMs: 12000 });
+      if (res && res.ok) {
+        log(`[REPL <= ${pkg} (${res.durationMs ?? 0}ms)] ${res.value}`, 'ok', 'js');
+      } else {
+        log(`[REPL ERR ${pkg}] ${res?.error || 'Evaluation failed'}`, 'err', 'error');
+      }
+      if (replCodeInput) replCodeInput.value = '';
+    } catch (err) {
+      log(`[REPL ERR ${pkg}] ${err.message}`, 'err', 'error');
+    } finally {
+      if (replRunBtn) replRunBtn.disabled = false;
+    }
+  }
+
+  if (replRunBtn) replRunBtn.onclick = () => runHermesRepl();
+  if (replCodeInput) {
+    replCodeInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        runHermesRepl();
+      }
+    });
+  }
 
   function appendDeviceLogEntry(entry) {
     const item = {
@@ -799,6 +850,7 @@
 
   function renderConfigs() {
     updateTabCounts();
+    refreshReplPackageOptions();
     configList.innerHTML = '';
     const q = (configSearchInput.value || '').trim().toLowerCase();
     const filtered = configs.filter((c) => !q || c.targetPackage.toLowerCase().includes(q));

@@ -285,6 +285,20 @@ export const MCP_TOOLS: McpToolDefinition[] = [
       },
     },
   },
+  {
+    name: 'xhermes_eval',
+    description: 'Evaluate a JavaScript expression live inside a running hooked target app Hermes runtime (Live REPL).',
+    inputSchema: {
+      type: 'object',
+      required: ['packageName', 'code'],
+      properties: {
+        deviceId: { type: 'string' },
+        packageName: { type: 'string', description: 'Running hooked target Android package name' },
+        code: { type: 'string', description: 'JavaScript expression or code to evaluate in Hermes' },
+        timeoutMs: { type: 'number', description: 'Optional timeout in milliseconds (default 10000)' },
+      },
+    },
+  },
 ];
 
 export async function handleMcpJsonRpc(hub: HubManager, body: any): Promise<Record<string, unknown> | null> {
@@ -467,6 +481,12 @@ async function executeMcpTool(hub: HubManager, toolName: string, args: Record<st
       return hub.invokeDevice(deviceId, 'backup.export');
     case 'xhermes_import_backup':
       return hub.invokeDevice(deviceId, 'backup.import', { backup: args.backup });
+    case 'xhermes_eval':
+      return hub.invokeDevice(deviceId, 'repl.eval', {
+        packageName: String(args.packageName),
+        code: String(args.code),
+        timeoutMs: typeof args.timeoutMs === 'number' ? args.timeoutMs : 10000,
+      });
     default:
       throw new Error(`Unknown MCP tool: ${toolName}`);
   }

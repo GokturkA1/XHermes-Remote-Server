@@ -242,6 +242,14 @@
           </div>
         </div>
         <div id="logBox" class="console-body"></div>
+        <div class="row" style="padding:6px 10px;gap:6px;border-top:1px solid var(--border);background:var(--surface-2)">
+          <span style="font-family:var(--mono);font-size:11px;color:var(--accent);font-weight:700">REPL</span>
+          <select id="replPkgSelect" class="small" style="width:auto;max-width:210px;padding:4px 8px;font-size:11px" title="Hedef uygulama paketi">
+            <option value="">Hedef paket…</option>
+          </select>
+          <input id="replCodeInput" type="text" placeholder="> globalThis.__XHermes.version (Enter ile çalıştır)" style="flex:1;font-family:var(--mono);font-size:12px;padding:5px 8px" />
+          <button id="replRunBtn" class="small" type="button">Çalıştır</button>
+        </div>
       </div>
     </section>
   </div>
