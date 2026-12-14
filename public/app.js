@@ -1042,10 +1042,15 @@
     ];
 
     const libsHtml = (b.libraries && b.libraries.length)
-      ? b.libraries.map((bl) => `
+      ? b.libraries.map((bl, idx) => `
           <div class="kv-box">
-            <div class="k">${escHtml(bl.loadStage)} • ABI: ${escHtml(bl.abi)}</div>
-            <div class="v">${escHtml(bl.name)} ${bl.sizeBytes ? `(${formatSize(bl.sizeBytes)})` : ''}</div>
+            <div class="row" style="justify-content:space-between;align-items:center;gap:8px">
+              <div style="min-width:0;flex:1">
+                <div class="k">${escHtml(bl.loadStage)} • ABI: ${escHtml(bl.abi)}</div>
+                <div class="v">${escHtml(bl.name)} ${bl.sizeBytes ? `(${formatSize(bl.sizeBytes)})` : ''}</div>
+              </div>
+              <button class="secondary small" data-bd-lib-idx="${idx}" type="button">ƒ Semboller</button>
+            </div>
             ${bl.sha256 ? `<div style="font-size:10px;color:var(--dim);margin-top:4px;font-family:var(--mono);word-break:break-all">SHA256: ${escHtml(bl.sha256)}</div>` : ''}
           </div>
         `).join('')
@@ -1150,6 +1155,14 @@
 
     const bdRestart = $('bdRestartBtn');
     if (bdRestart) bdRestart.onclick = () => restartTargetPackage(b.targetPackage);
+
+    bundleDetailContainer.querySelectorAll('[data-bd-lib-idx]').forEach((btn) => {
+      btn.onclick = () => {
+        const idx = Number(btn.dataset.bdLibIdx);
+        const bl = (b.libraries || [])[idx];
+        if (bl) openLibDetail(bl);
+      };
+    });
 
     const bdSaveOpts = $('bdSaveOptsBtn');
     if (bdSaveOpts) {
