@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { generateQrSvg } from '../services/qrGenerator';
 
 interface SettingsModalProps {
@@ -22,6 +22,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 }) => {
   const [nextToken, setNextToken] = useState('');
   const [busy, setBusy] = useState(false);
+  const backupInputRef = useRef<HTMLInputElement | null>(null);
 
   const pairUri = useMemo(() => {
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -94,7 +95,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </code>
             </div>
           ) : (
-            <div className="empty-state">Enter a token first to generate QR code.</div>
+            <div className="empty-state">{t('settings.qrEmpty')}</div>
           )}
         </div>
 
@@ -131,20 +132,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <button type="button" className="secondary" disabled={!hasDevice} onClick={onExportBackup}>
               {t('settings.exportBackup')}
             </button>
-            <label className="secondary" style={{ padding: '7px 12px', borderRadius: 8, cursor: hasDevice ? 'pointer' : 'not-allowed', border: '1px solid var(--border)', fontSize: 12 }}>
+            <button
+              type="button"
+              className="secondary"
+              disabled={!hasDevice}
+              onClick={() => backupInputRef.current?.click()}
+            >
               {t('settings.importBackup')}
-              <input
-                type="file"
-                accept=".json"
-                disabled={!hasDevice}
-                style={{ display: 'none' }}
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) void onImportBackup(f);
-                  e.target.value = '';
-                }}
-              />
-            </label>
+            </button>
+            <input
+              ref={backupInputRef}
+              type="file"
+              accept=".json"
+              disabled={!hasDevice}
+              style={{ display: 'none' }}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void onImportBackup(f);
+                e.target.value = '';
+              }}
+            />
           </div>
         </div>
 

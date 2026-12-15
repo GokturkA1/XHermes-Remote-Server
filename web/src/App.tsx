@@ -272,7 +272,7 @@ export const App: React.FC = () => {
         onOpenSettings={() => setSettingsOpen(true)}
       />
 
-      <div className="workspace" style={{ display: 'flex', flex: 1, minHeight: 0, overflow: 'hidden' }}>
+      <div className="workspace">
         <Sidebar
           t={t}
           connected={status === 'connected'}

@@ -129,42 +129,11 @@ export const ConsolePanel: React.FC<ConsolePanelProps> = ({
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
           placeholder={t('console.filter')}
-          style={{ width: 160 }}
+          style={{ width: 180 }}
         />
+        <div style={{ flex: 1 }} />
         <button type="button" className="small secondary" onClick={onClear}>
           {t('console.clear')}
-        </button>
-
-        <div style={{ flex: 1 }} />
-
-        <select
-          value={effectivePkg}
-          onChange={(e) => setReplPkg(e.target.value)}
-          disabled={!hasDevice || replPackages.length === 0}
-          style={{ maxWidth: 200 }}
-        >
-          {replPackages.length === 0 ? (
-            <option value="">{t('console.selectPkg')}</option>
-          ) : (
-            replPackages.map((p) => (
-              <option key={p} value={p}>
-                {p}
-              </option>
-            ))
-          )}
-        </select>
-        <input
-          value={replCode}
-          onChange={(e) => setReplCode(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') void runRepl();
-          }}
-          placeholder={t('console.replPlaceholder')}
-          disabled={!hasDevice}
-          style={{ width: 260, fontFamily: 'var(--mono)' }}
-        />
-        <button type="button" className="small" disabled={!hasDevice || !effectivePkg || running} onClick={runRepl}>
-          {t('console.run')}
         </button>
       </div>
 
@@ -195,6 +164,55 @@ export const ConsolePanel: React.FC<ConsolePanelProps> = ({
             {item.text}
           </div>
         ))}
+      </div>
+
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          padding: '6px 12px',
+          borderTop: '1px solid var(--border)',
+          background: 'var(--surface-2)',
+          flexShrink: 0,
+        }}
+      >
+        <span className="pill info" style={{ fontSize: 10.5 }}>REPL</span>
+        <select
+          value={effectivePkg}
+          onChange={(e) => setReplPkg(e.target.value)}
+          disabled={!hasDevice || replPackages.length === 0}
+          style={{ width: 210, flexShrink: 0 }}
+        >
+          {replPackages.length === 0 ? (
+            <option value="">{t('console.selectPkg')}</option>
+          ) : (
+            replPackages.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))
+          )}
+        </select>
+        <input
+          value={replCode}
+          onChange={(e) => setReplCode(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') void runRepl();
+          }}
+          placeholder={t('console.replPlaceholder')}
+          disabled={!hasDevice}
+          style={{ flex: 1, minWidth: 0, fontFamily: 'var(--mono)' }}
+        />
+        <button
+          type="button"
+          className="small"
+          disabled={!hasDevice || !effectivePkg || running}
+          onClick={runRepl}
+          style={{ flexShrink: 0 }}
+        >
+          {t('console.run')}
+        </button>
       </div>
     </div>
   );
