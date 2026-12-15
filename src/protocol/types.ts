@@ -369,7 +369,7 @@ export interface XhmpMethodMap {
   };
   'repl.eval': {
     params: { deviceId?: string; packageName: string; code: string; timeoutMs?: number };
-    result: { ok?: boolean; result?: unknown; error?: string; durationMs?: number };
+    result: { ok?: boolean; value?: unknown; result?: unknown; error?: string | null; durationMs?: number };
   };
   'backup.export': {
     params: { deviceId?: string };

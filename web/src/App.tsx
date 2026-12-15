@@ -682,12 +682,13 @@ export const App: React.FC = () => {
                   packageName,
                   code,
                 });
+                const rawVal = res.value !== undefined ? res.value : res.result;
                 const formatted =
                   res.error
                     ? `Error: ${res.error}`
-                    : typeof res.result === 'string'
-                      ? res.result
-                      : JSON.stringify(res.result, null, 2);
+                    : typeof rawVal === 'string'
+                      ? rawVal
+                      : JSON.stringify(rawVal, null, 2);
                 pushConsole(
                   `[REPL <= ${packageName}${res.durationMs ? ` (${res.durationMs}ms)` : ''}] ${formatted}`,
                   'repl-out',
