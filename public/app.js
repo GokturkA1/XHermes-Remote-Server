@@ -1,4 +1,7 @@
 (() => {
+  const i18n = window.XHermesI18n;
+  const t = (key, vars) => (i18n ? i18n.t(key, vars) : key);
+
   let ws = null;
   let isConnected = false;
   let reqSeq = 1;
@@ -20,8 +23,11 @@
   let appsSearchQuery = '';
   let isDirty = false;
   let logCount = 0;
-  let deviceLogStreaming = false;
+  const streamingDeviceIds = new Set();
   let logEntries = [];
+  let lastStatusKey = 'topbar.disconnected';
+  let lastStatusKind = '';
+  let lastTelemetryData = null;
 
   const $ = (id) => document.getElementById(id);
 
@@ -35,6 +41,7 @@
   const toggleTokenVisBtn = $('toggleTokenVisBtn');
   const connectBtn = $('connectBtn');
   const refreshBtn = $('refreshBtn');
+  const langToggleBtn = $('langToggleBtn');
   const settingsBtn = $('settingsBtn');
 
   // Settings Modal
@@ -105,6 +112,7 @@
   const exportBackupBtn = $('exportBackupBtn');
   const importBackupBtn = $('importBackupBtn');
   const importBackupInput = $('importBackupInput');
+  const logDeviceSelect = $('logDeviceSelect');
   const logCatFilter = $('logCatFilter');
   const toggleDeviceLogsBtn = $('toggleDeviceLogsBtn');
   const exportLogsBtn = $('exportLogsBtn');
@@ -188,21 +196,137 @@
     }, durationMs);
   }
 
-  function log(msg, level = 'info') {
-    logCount++;
-    logCountPill.textContent = String(logCount);
-    const line = document.createElement('div');
-    line.className = `log-line ${level}`;
-    line.innerHTML = `<span class="ts">[${new Date().toLocaleTimeString()}]</span><span class="msg">${escHtml(msg)}</span>`;
-    logBox.prepend(line);
-    if (logBox.children.length > 250) {
-      logBox.removeChild(logBox.lastChild);
-    }
+  function getDeviceNameById(deviceId) {
+    if (!deviceId) return '';
+    const d = devices.find((x) => x.deviceId === deviceId);
+    return d ? d.deviceName : deviceId;
   }
 
-  function setStatus(text, kind = '') {
-    statusBadgeText.textContent = text;
+  function pushLogEntry(entry) {
+    const item = {
+      timestamp: entry.timestamp || new Date().toLocaleTimeString(),
+      level: entry.level || 'info',
+      tag: entry.tag || 'Studio',
+      category: String(entry.category || 'system').toLowerCase(),
+      message: entry.message ?? '',
+      deviceId: entry.deviceId || null,
+      deviceName: entry.deviceName || (entry.deviceId ? getDeviceNameById(entry.deviceId) : ''),
+      kind: entry.kind || 'system', // system | device | repl-in | repl-out
+      meta: entry.meta || '',
+    };
+    logEntries.push(item);
+    if (logEntries.length > 800) logEntries.shift();
+    if (!matchesLogFilter(item)) return;
+    renderSingleLogLine(item);
+  }
+
+  function log(msg, level = 'info', category = 'system', extra = {}) {
+    pushLogEntry({
+      timestamp: new Date().toLocaleTimeString(),
+      level,
+      tag: extra.tag || (category === 'repl' ? 'REPL' : 'Studio'),
+      category,
+      message: msg,
+      deviceId: extra.deviceId || null,
+      deviceName: extra.deviceName || '',
+      kind: extra.kind || 'system',
+      meta: extra.meta || '',
+    });
+  }
+
+  function setStatus(keyOrText, kind = '', isKey = true) {
+    lastStatusKey = isKey ? keyOrText : '';
+    lastStatusKind = kind;
+    statusBadgeText.textContent = isKey ? t(keyOrText) : keyOrText;
     statusBadge.className = 'pill' + (kind ? ` ${kind}` : '');
+  }
+
+  function getTargetLogDeviceId() {
+    const sel = logDeviceSelect ? logDeviceSelect.value : 'all';
+    if (sel && sel !== 'all') return sel;
+    return selectedDeviceId || devices[0]?.deviceId || null;
+  }
+
+  function syncLogDeviceOptions() {
+    if (!logDeviceSelect) return;
+    const prev = logDeviceSelect.value || 'all';
+    const opts = [`<option value="all">${escHtml(t('console.deviceAll'))}</option>`];
+    devices.forEach((d) => {
+      const streamingMark = streamingDeviceIds.has(d.deviceId) ? '● ' : '';
+      opts.push(`<option value="${escHtml(d.deviceId)}">${streamingMark}${escHtml(d.deviceName)}</option>`);
+    });
+    logDeviceSelect.innerHTML = opts.join('');
+    if (prev !== 'all' && devices.some((d) => d.deviceId === prev)) {
+      logDeviceSelect.value = prev;
+    } else {
+      logDeviceSelect.value = 'all';
+    }
+    updateLogStreamButton();
+  }
+
+  function updateLogStreamButton() {
+    if (!toggleDeviceLogsBtn) return;
+    const targetId = getTargetLogDeviceId();
+    const sel = logDeviceSelect ? logDeviceSelect.value : 'all';
+    const isStreaming =
+      sel === 'all'
+        ? streamingDeviceIds.size > 0
+        : Boolean(targetId && streamingDeviceIds.has(targetId));
+    toggleDeviceLogsBtn.disabled = !isConnected || !targetId;
+    toggleDeviceLogsBtn.textContent = isStreaming ? t('console.stopLogs') : t('console.startLogs');
+    toggleDeviceLogsBtn.className = (isStreaming ? 'success' : 'secondary') + ' small';
+  }
+
+  function syncDeviceControls() {
+    const hasDevice = Boolean(isConnected && selectedDeviceId);
+    createScriptBtn.disabled = !hasDevice;
+    uploadSoBtn.disabled = !hasDevice;
+    installBundleBtn.disabled = !hasDevice;
+    addPkgBtn.disabled = !hasDevice;
+    if (exportBackupBtn) exportBackupBtn.disabled = !hasDevice;
+    if (importBackupBtn) importBackupBtn.disabled = !hasDevice;
+    if (replPkgSelect) replPkgSelect.disabled = !hasDevice;
+    if (replCodeInput) replCodeInput.disabled = !hasDevice;
+    if (replRunBtn) replRunBtn.disabled = !hasDevice;
+    const hasScript = Boolean(hasDevice && selectedScript);
+    codeInput.disabled = !hasScript;
+    saveScriptBtn.disabled = !hasScript;
+    if (saveRestartBtn) saveRestartBtn.disabled = !hasScript;
+    copyCodeBtn.disabled = !hasScript;
+    downloadCodeBtn.disabled = !hasScript;
+    if (!hasScript) deleteScriptBtn.style.display = 'none';
+    updateLogStreamButton();
+  }
+
+  function resetDeviceState() {
+    selectedDeviceId = null;
+    scripts = [];
+    configs = [];
+    libs = [];
+    bundles = [];
+    installedApps = [];
+    hookedPackages = [];
+    selectedScript = null;
+    selectedBundleId = null;
+    selectedLibId = null;
+    selectedConfigId = null;
+    lastTelemetryData = null;
+    deviceTelemetry.classList.remove('visible');
+    deviceTelemetry.innerHTML = '';
+
+    editorTitle.textContent = t('editor.selectScript');
+    editorTypePill.style.display = 'none';
+    codeInput.value = '';
+    setDirty(false);
+    syncEditorVisuals();
+
+    switchMainView('welcome');
+    renderScripts();
+    renderBundles();
+    renderConfigs();
+    renderLibs();
+    refreshReplPackageOptions();
+    syncDeviceControls();
   }
 
   function updateTabCounts() {
@@ -293,30 +417,70 @@
     );
     replPkgSelect.innerHTML = pkgs.length
       ? pkgs.map((p) => `<option value="${escHtml(p)}" ${p === prev ? 'selected' : ''}>${escHtml(p)}</option>`).join('')
-      : '<option value="">Hedef paket…</option>';
+      : `<option value="">${escHtml(t('console.replNoPkg'))}</option>`;
   }
 
   async function runHermesRepl() {
-    if (!selectedDeviceId) return toast('Önce bağlı bir Android cihaz seçin.', 'warn');
+    if (!selectedDeviceId) return toast(t('msg.selectDeviceFirst'), 'warn');
     const pkg = (replPkgSelect?.value || '').trim();
     const code = (replCodeInput?.value || '').trim();
-    if (!pkg) return toast('REPL için önce bir hedef uygulama seçin.', 'warn');
+    if (!pkg) return toast(t('msg.replSelectPkg'), 'warn');
     if (!code) return;
     consoleDrawer.classList.remove('collapsed');
-    log(`[REPL > ${pkg}] ${code}`, 'info', 'js');
-    if (replRunBtn) replRunBtn.disabled = true;
+    consoleToggleIcon.textContent = '▾';
+    const devName = getDeviceNameById(selectedDeviceId);
+    pushLogEntry({
+      level: 'info',
+      tag: pkg,
+      category: 'repl',
+      message: `› ${code}`,
+      deviceId: selectedDeviceId,
+      deviceName: devName,
+      kind: 'repl-in',
+    });
+    if (replRunBtn) {
+      replRunBtn.disabled = true;
+      replRunBtn.textContent = t('console.replRunning');
+    }
     try {
       const res = await sendRpc('repl.eval', { deviceId: selectedDeviceId, packageName: pkg, code, timeoutMs: 12000 });
       if (res && res.ok) {
-        log(`[REPL <= ${pkg} (${res.durationMs ?? 0}ms)] ${res.value}`, 'ok', 'js');
+        pushLogEntry({
+          level: 'ok',
+          tag: `${pkg} (${res.durationMs ?? 0}ms)`,
+          category: 'repl',
+          message: String(res.value ?? 'undefined'),
+          deviceId: selectedDeviceId,
+          deviceName: devName,
+          kind: 'repl-out',
+        });
       } else {
-        log(`[REPL ERR ${pkg}] ${res?.error || 'Evaluation failed'}`, 'err', 'error');
+        pushLogEntry({
+          level: 'err',
+          tag: pkg,
+          category: 'repl',
+          message: res?.error || 'Evaluation failed',
+          deviceId: selectedDeviceId,
+          deviceName: devName,
+          kind: 'system',
+        });
       }
       if (replCodeInput) replCodeInput.value = '';
     } catch (err) {
-      log(`[REPL ERR ${pkg}] ${err.message}`, 'err', 'error');
+      pushLogEntry({
+        level: 'err',
+        tag: pkg,
+        category: 'repl',
+        message: err.message,
+        deviceId: selectedDeviceId,
+        deviceName: devName,
+        kind: 'system',
+      });
     } finally {
-      if (replRunBtn) replRunBtn.disabled = false;
+      if (replRunBtn) {
+        replRunBtn.disabled = !selectedDeviceId;
+        replRunBtn.textContent = t('console.replRun');
+      }
     }
   }
 
@@ -331,35 +495,81 @@
   }
 
   function appendDeviceLogEntry(entry) {
-    const item = {
+    const devId = entry.deviceId || selectedDeviceId || null;
+    pushLogEntry({
       timestamp: entry.timestamp || new Date().toLocaleTimeString(),
-      level: entry.level || 'info',
+      level: entry.level === 'error' ? 'err' : entry.level || 'info',
       tag: entry.tag || 'XHermes',
-      category: entry.category || 'xhermes',
+      category: String(entry.category || 'xhermes').toLowerCase(),
       message: entry.message || '',
-    };
-    logEntries.push(item);
-    if (logEntries.length > 500) logEntries.shift();
-    if (!matchesLogFilter(item)) return;
-    renderSingleLogLine(item);
+      deviceId: devId,
+      deviceName: getDeviceNameById(devId),
+      kind: 'device',
+    });
   }
 
   function matchesLogFilter(item) {
+    const devFilter = logDeviceSelect ? logDeviceSelect.value : 'all';
+    if (devFilter !== 'all' && item.deviceId && item.deviceId !== devFilter) {
+      return false;
+    }
     const f = logCatFilter ? logCatFilter.value : 'all';
     if (f === 'all') return true;
-    if (f === 'error') return item.level === 'error' || item.level === 'warn';
+    if (f === 'error') return item.level === 'err' || item.level === 'error' || item.level === 'warn';
     return item.category === f;
   }
 
+  function formatLevelPill(item) {
+    if (item.kind === 'repl-in') return ['REPL', 'repl'];
+    if (item.kind === 'repl-out') return ['OUT', 'ok'];
+    const lvl = String(item.level || 'info').toLowerCase();
+    if (lvl === 'ok') return ['OK', 'ok'];
+    if (lvl === 'err' || lvl === 'error') return ['ERR', 'err'];
+    if (lvl === 'warn' || lvl === 'warning') return ['WRN', 'warn'];
+    if (lvl === 'debug') return ['DBG', 'debug'];
+    return ['INF', 'info'];
+  }
+
   function renderSingleLogLine(item) {
+    const wasNearBottom = logBox.scrollHeight - logBox.scrollTop - logBox.clientHeight < 42;
     logCount++;
     logCountPill.textContent = String(logCount);
     const line = document.createElement('div');
-    const cls = item.level === 'error' ? 'err' : item.level === 'warn' ? 'warn' : item.category === 'ffi' ? 'ok' : '';
-    line.className = 'log-line ' + cls;
-    line.textContent = `[${item.timestamp}] [${item.tag}/${String(item.category).toUpperCase()}] ${item.message}`;
+    const lvlClass = item.level === 'error' ? 'err' : item.level || 'info';
+    const kindClass = item.kind === 'repl-in' ? 'repl-in' : item.kind === 'repl-out' ? 'repl-out' : '';
+    line.className = `log-line ${lvlClass} ${kindClass}`.trim();
+
+    const [lvlLabel, lvlCls] = formatLevelPill(item);
+    const catUpper = String(item.category || 'SYS').toUpperCase();
+    const catMap = { FFI: 'cat-FFI', JS: 'cat-RN', RN: 'cat-RN', XHERMES: 'cat-CORE', CORE: 'cat-CORE', BUNDLE: 'cat-BUNDLE', REPL: 'cat-REPL', REMOTE: 'cat-REMOTE' };
+    const catCls = catMap[catUpper] || '';
+
+    const devBadge = item.deviceName
+      ? `<span class="log-dev" title="${escHtml(item.deviceId || '')}">${escHtml(item.deviceName)}</span>`
+      : '';
+    const tagBadge = item.tag
+      ? `<span class="log-cat ${catCls}">${escHtml(item.tag)}${item.kind === 'device' ? '/' + escHtml(catUpper) : ''}</span>`
+      : '';
+
+    let msgHtml = escHtml(item.message);
+    if (item.kind === 'repl-out') {
+      msgHtml = highlightJs(String(item.message || '')).replace(/\n$/, '');
+    }
+
+    line.innerHTML =
+      `<span class="ts">${escHtml(item.timestamp)}</span>` +
+      `<span class="log-lvl ${lvlCls}">${lvlLabel}</span>` +
+      devBadge +
+      tagBadge +
+      `<span class="msg">${msgHtml}</span>`;
+
     logBox.appendChild(line);
-    logBox.scrollTop = logBox.scrollHeight;
+    if (logBox.children.length > 800) {
+      logBox.removeChild(logBox.firstChild);
+    }
+    if (wasNearBottom || item.kind === 'repl-in' || item.kind === 'repl-out') {
+      logBox.scrollTop = logBox.scrollHeight;
+    }
   }
 
   function rerenderFilteredLogs() {
@@ -367,6 +577,15 @@
     logCount = 0;
     logEntries.filter(matchesLogFilter).forEach(renderSingleLogLine);
     logCountPill.textContent = String(logCount);
+    logBox.scrollTop = logBox.scrollHeight;
+  }
+
+  if (logDeviceSelect) {
+    logDeviceSelect.onchange = (e) => {
+      e.stopPropagation();
+      updateLogStreamButton();
+      rerenderFilteredLogs();
+    };
   }
 
   if (logCatFilter) {
@@ -379,27 +598,37 @@
   if (toggleDeviceLogsBtn) {
     toggleDeviceLogsBtn.onclick = async (e) => {
       e.stopPropagation();
-      if (!selectedDeviceId) return toast('Önce bir Android cihaz seçin.', 'warn');
+      const sel = logDeviceSelect ? logDeviceSelect.value : 'all';
+      const targetId = getTargetLogDeviceId();
+      if (!targetId) return toast(t('msg.selectDeviceFirst'), 'warn');
+
+      const stopIds =
+        sel === 'all' && streamingDeviceIds.size > 0
+          ? Array.from(streamingDeviceIds)
+          : streamingDeviceIds.has(targetId)
+            ? [targetId]
+            : [];
+
       try {
-        if (deviceLogStreaming) {
-          await sendRpc('logs.stop', { deviceId: selectedDeviceId });
-          deviceLogStreaming = false;
-          toggleDeviceLogsBtn.textContent = '▶ Cihaz Logları';
-          toggleDeviceLogsBtn.className = 'secondary small';
-          log('Cihaz logcat akışı durduruldu.', 'info');
+        if (stopIds.length > 0) {
+          for (const id of stopIds) {
+            await sendRpc('logs.stop', { deviceId: id }).catch(() => {});
+            streamingDeviceIds.delete(id);
+            log(t('msg.logsStopped', { device: getDeviceNameById(id) }), 'info', 'system', { deviceId: id });
+          }
+          syncLogDeviceOptions();
         } else {
-          await sendRpc('logs.start', { deviceId: selectedDeviceId });
-          deviceLogStreaming = true;
-          toggleDeviceLogsBtn.textContent = '⏹ Logları Durdur';
-          toggleDeviceLogsBtn.className = 'success small';
+          await sendRpc('logs.start', { deviceId: targetId });
+          streamingDeviceIds.add(targetId);
+          syncLogDeviceOptions();
           consoleDrawer.classList.remove('collapsed');
           consoleToggleIcon.textContent = '▾';
-          log('Canlı cihaz logcat akışı başlatıldı (XHermes / FFI / ReactNativeJS).', 'ok');
+          log(t('msg.logsStarted', { device: getDeviceNameById(targetId) }), 'ok', 'system', { deviceId: targetId });
         }
       } catch (err) {
         const msg = err.message.includes('Method not found')
-          ? 'Canlı log akışı için cihazda XHermes Android v1.4.0+ kurulu olmalıdır.'
-          : err.message;
+          ? err.message
+          : t('msg.logsErr', { err: err.message });
         toast(msg, 'err', 4500);
       }
     };
@@ -575,8 +804,7 @@
     let gutterHtml = '';
     for (let i = 1; i <= lines; i++) gutterHtml += i + '\n';
     gutter.textContent = gutterHtml;
-    const kb = (new Blob([val]).size / 1024).toFixed(1);
-    fileSizeStatus.textContent = `${lines} satır • ${kb} KB • JavaScript`;
+    fileSizeStatus.textContent = `${t('editor.statusStats', { lines, size: formatSize(new Blob([val]).size) })} • JavaScript`;
     updateCursorStatus();
   }
 
@@ -584,7 +812,7 @@
     const pos = codeInput.selectionStart || 0;
     const before = codeInput.value.slice(0, pos);
     const lines = before.split('\n');
-    cursorStatus.textContent = `Satır ${lines.length}, Sütun ${lines[lines.length - 1].length + 1}`;
+    cursorStatus.textContent = t('editor.statusLine', { line: lines.length, col: lines[lines.length - 1].length + 1 });
   }
 
   function setDirty(flag) {
@@ -620,13 +848,13 @@
 
   wrapToggleBtn.onclick = () => {
     const wrapped = codeShell.classList.toggle('wrap');
-    wrapToggleBtn.textContent = wrapped ? 'Kaydır: Açık' : 'Kaydır: Kapalı';
+    wrapToggleBtn.textContent = `${t('editor.wrap')}: ${wrapped ? t('common.onShort') : t('common.offShort')}`;
   };
 
   copyCodeBtn.onclick = async () => {
     if (!selectedScript) return;
     await navigator.clipboard.writeText(codeInput.value);
-    toast('Kod panoya kopyalandı', 'ok');
+    toast(t('msg.scriptCopied'), 'ok');
   };
 
   downloadCodeBtn.onclick = () => {
@@ -640,10 +868,18 @@
     URL.revokeObjectURL(url);
   };
 
+  const CODE_SNIPPETS = {
+    ffi: `const nativeAdd = globalThis.__XHermes.bindSync('libdemo.so', 'add_i32', 'i32', ['i32', 'i32']);\nconsole.log('[XHermes] FFI result:', nativeAdd(20, 22));\n`,
+    fetch: `const origFetch = globalThis.fetch;\nglobalThis.fetch = async function (...args) {\n  console.log('[XHermes] fetch ->', args[0]);\n  return origFetch.apply(this, args);\n};\n`,
+    console: `['log', 'warn', 'error'].forEach((lvl) => {\n  const orig = console[lvl].bind(console);\n  console[lvl] = (...args) => orig('[XHermes]', ...args);\n});\n`,
+    guard: `if (globalThis.__XHermes && globalThis.__XHermes.ffiReady) {\n  console.log('[XHermes] mode:', globalThis.__XHermes.ffiMode, 'abi:', globalThis.__XHermes.abi);\n}\n`,
+  };
+
   document.querySelectorAll('.snippet-btn').forEach((btn) => {
     btn.onclick = () => {
       if (codeInput.disabled) return;
-      const snippet = btn.dataset.snippet.replace(/\\n/g, '\n');
+      const key = btn.dataset.snippet || '';
+      const snippet = CODE_SNIPPETS[key] || key.replace(/\\n/g, '\n');
       const s = codeInput.selectionStart;
       const en = codeInput.selectionEnd;
       codeInput.value = codeInput.value.slice(0, s) + snippet + codeInput.value.slice(en);
@@ -685,7 +921,7 @@
         (Array.isArray(mcpRes?.tools) ? mcpRes.tools.length : 0);
       mcpBadge.textContent = infoRes.mcpEnabled ? `MCP (${toolsCount})` : 'MCP: Off';
       mcpBadge.className = 'pill ' + (infoRes.mcpEnabled ? 'info' : '');
-      mcpToolsCountBadge.textContent = infoRes.mcpEnabled ? `${toolsCount} araç` : 'Kapalı';
+      mcpToolsCountBadge.textContent = infoRes.mcpEnabled ? t('modal.mcpToolsCount', { count: toolsCount }) : t('modal.mcpOff');
 
       if (mcpRes?.tools && Array.isArray(mcpRes.tools)) {
         mcpToolsList.innerHTML = mcpRes.tools
@@ -712,12 +948,10 @@
       try {
         pairQrContainer.innerHTML = window.XHermesQR.renderQrSvg(uri, { quietZone: 2 });
         if (pairQrHint) {
-          pairQrHint.textContent = tok
-            ? 'QR kodu sunucu adresini ve aktif Auth Token bilgisini içerir.'
-            : 'İpucu: Üstteki Token alanına erişim tokenını girerseniz QR koda otomatik eklenir.';
+          pairQrHint.textContent = tok ? t('modal.qrHintWithToken') : t('modal.qrHintNoToken');
         }
       } catch (err) {
-        pairQrContainer.innerHTML = `<span style="color:#b00020;font-size:11px;padding:6px;text-align:center">QR üretilemedi</span>`;
+        pairQrContainer.innerHTML = `<span style="color:#b00020;font-size:11px;padding:6px;text-align:center">${escHtml(t('modal.qrError'))}</span>`;
       }
     }
 
@@ -750,26 +984,26 @@
 
   copyDeviceUrlBtn.onclick = async () => {
     await navigator.clipboard.writeText(deviceWsUrlBox.value);
-    toast('Sunucu adresi panoya kopyalandı', 'ok');
+    toast(t('msg.copiedUrl'), 'ok');
   };
 
   if (copyPairUriBtn) {
     copyPairUriBtn.onclick = async () => {
       const { uri } = buildPairUri();
       await navigator.clipboard.writeText(uri);
-      toast('Eşleştirme linki (xhermes://pair) panoya kopyalandı', 'ok');
+      toast(t('msg.copiedPair'), 'ok');
     };
   }
 
   copyMcpBtn.onclick = async () => {
     await navigator.clipboard.writeText(mcpSnippetBox.textContent);
-    toast('MCP JSON panoya kopyalandı', 'ok');
-    log('MCP JSON panoya kopyalandı.', 'ok');
+    toast(t('msg.copiedMcp'), 'ok');
+    log(t('msg.copiedMcp'), 'ok');
   };
 
   if (exportBackupBtn) {
     exportBackupBtn.onclick = async () => {
-      if (!selectedDeviceId) return toast('Önce bağlı bir Android cihaz seçin.', 'warn');
+      if (!selectedDeviceId) return toast(t('msg.selectDeviceFirst'), 'warn');
       try {
         const res = await sendRpc('backup.export', { deviceId: selectedDeviceId });
         const blob = new Blob([JSON.stringify(res.backup || res, null, 2)], { type: 'application/json' });
@@ -778,20 +1012,17 @@
         a.download = `xhermes-backup-${selectedDeviceId}-${Date.now()}.json`;
         a.click();
         URL.revokeObjectURL(a.href);
-        log('Cihaz yedeği indirildi (.json).', 'ok');
-        toast('Yedek dosyası indirildi!', 'ok');
+        log(t('msg.backupExported'), 'ok');
+        toast(t('msg.backupExported'), 'ok');
       } catch (err) {
-        const msg = err.message.includes('Method not found')
-          ? 'Yedekleme için cihazda XHermes Android v1.4.0+ kurulu olmalıdır.'
-          : err.message;
-        toast(msg, 'err', 4500);
+        toast(err.message, 'err', 4500);
       }
     };
   }
 
   if (importBackupBtn && importBackupInput) {
     importBackupBtn.onclick = () => {
-      if (!selectedDeviceId) return toast('Önce bağlı bir Android cihaz seçin.', 'warn');
+      if (!selectedDeviceId) return toast(t('msg.selectDeviceFirst'), 'warn');
       importBackupInput.click();
     };
     importBackupInput.onchange = async () => {
@@ -802,11 +1033,12 @@
         const text = await file.text();
         const backup = JSON.parse(text);
         const res = await sendRpc('backup.import', { deviceId: selectedDeviceId, backup });
-        log(`Yedek geri yüklendi (${res.configsCount} uyg., ${res.scriptsCount} script).`, 'ok');
-        toast(`Yedek yüklendi (${res.configsCount} uyg., ${res.scriptsCount} script)`, 'ok');
+        const msg = t('msg.backupImported', { configs: res.configsCount, scripts: res.scriptsCount });
+        log(msg, 'ok');
+        toast(msg, 'ok');
         await selectDevice(selectedDeviceId, true);
       } catch (err) {
-        toast(`Yedek yükleme hatası: ${err.message}`, 'err', 4500);
+        toast(t('msg.backupErr', { err: err.message }), 'err', 4500);
       }
     };
   }
@@ -814,8 +1046,8 @@
   saveFixedTokenBtn.onclick = async () => {
     const currentToken = tokenInput.value.trim();
     const newToken = fixedTokenInput.value.trim();
-    if (!currentToken) return toast('Önce üst çubuğa mevcut tokenı girin.', 'warn');
-    if (newToken.length < 6) return toast('Yeni sabit token en az 6 karakter olmalıdır.', 'warn');
+    if (!currentToken) return toast(t('msg.tokenNeedCurrent'), 'warn');
+    if (newToken.length < 6) return toast(t('msg.tokenMinLen'), 'warn');
     try {
       const res = await fetch('/api/v1/settings/token', {
         method: 'POST',
@@ -826,34 +1058,52 @@
         body: JSON.stringify({ newToken }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Token güncellenemedi');
+      if (!res.ok) throw new Error(data.error || t('common.error'));
       tokenInput.value = newToken;
       localStorage.setItem('xhermes_token', newToken);
       fixedTokenInput.value = '';
       updateModalSnippets();
-      log('Sabit Auth Token kalıcı olarak kaydedildi.', 'ok');
-      toast('Sabit token kaydedildi!', 'ok');
+      log(t('msg.tokenSaved'), 'ok');
+      toast(t('msg.tokenSaved'), 'ok');
     } catch (e) {
-      toast(`Hata: ${e.message}`, 'err');
+      toast(`${t('common.error')}: ${e.message}`, 'err');
     }
   };
 
   // ── XHMP v1 WebSocket Client ─────────────────────────────────────────────
   function sendRpc(method, params = {}) {
     return new Promise((resolve, reject) => {
-      if (!ws || ws.readyState !== WebSocket.OPEN) return reject(new Error('Sunucuya bağlı değil'));
+      if (!ws || ws.readyState !== WebSocket.OPEN) return reject(new Error(t('msg.notConnected')));
       const id = `web-${reqSeq++}`;
       pending.set(id, { resolve, reject });
       ws.send(JSON.stringify({ jsonrpc: '2.0', id, method, params }));
     });
   }
 
+  function renderTelemetry() {
+    if (!lastTelemetryData || !selectedDeviceId) {
+      deviceTelemetry.classList.remove('visible');
+      deviceTelemetry.innerHTML = '';
+      return;
+    }
+    const { modActive, abi, fw } = lastTelemetryData;
+    deviceTelemetry.innerHTML = `
+      <span class="pill ${modActive ? 'ok' : 'err'}" style="padding:2px 8px;font-size:10px">
+        ${modActive ? escHtml(t('telemetry.lsposedOk')) : escHtml(t('telemetry.lsposedNo'))}
+      </span>
+      <span class="pill" style="padding:2px 8px;font-size:10px">${escHtml(abi)}</span>
+      ${fw ? `<span style="color:var(--muted);font-size:10.5px">${escHtml(fw)}</span>` : ''}
+    `;
+    deviceTelemetry.classList.add('visible');
+  }
+
   function renderDevices() {
     deviceCountBadge.textContent = String(devices.length);
     deviceList.innerHTML = '';
     if (!devices.length) {
-      deviceList.innerHTML = `<div class="empty-state">${isConnected ? 'Bağlı Android cihaz bekleniyor…' : 'Önce sunucuya bağlanın'}</div>`;
+      deviceList.innerHTML = `<div class="empty-state">${escHtml(isConnected ? t('sidebar.waitingDevices') : t('sidebar.connectFirst'))}</div>`;
       deviceTelemetry.classList.remove('visible');
+      syncLogDeviceOptions();
       return;
     }
     devices.forEach((d) => {
@@ -869,6 +1119,7 @@
       el.onclick = () => selectDevice(d.deviceId);
       deviceList.appendChild(el);
     });
+    syncLogDeviceOptions();
   }
 
   function renderScripts() {
@@ -879,7 +1130,7 @@
       (sc) => !q || sc.name.toLowerCase().includes(q) || sc.id.toLowerCase().includes(q),
     );
     if (!filtered.length) {
-      scriptList.innerHTML = `<div class="empty-state">${scripts.length ? 'Aramayla eşleşen betik yok' : 'Betik yok'}</div>`;
+      scriptList.innerHTML = `<div class="empty-state">${escHtml(scripts.length ? t('scripts.noMatch') : t('scripts.empty'))}</div>`;
       return;
     }
     filtered.forEach((sc) => {
@@ -894,7 +1145,7 @@
       `;
       el.onclick = () => {
         if (isDirty && selectedScript && selectedScript.id !== sc.id) {
-          if (!confirm(`'${selectedScript.name}' betiğinde kaydedilmemiş değişiklikler var. Yine de geçilsin mi?`)) {
+          if (!confirm(t('editor.dirtyConfirm', { name: selectedScript.name }))) {
             return;
           }
         }
@@ -912,32 +1163,30 @@
     const q = (configSearchInput.value || '').trim().toLowerCase();
     const filtered = configs.filter((c) => !q || c.targetPackage.toLowerCase().includes(q));
     if (!filtered.length) {
-      configList.innerHTML = `<div class="empty-state">${configs.length ? 'Eşleşen uygulama yok' : 'Hedef uygulama eklenmemiş'}</div>`;
+      configList.innerHTML = `<div class="empty-state">${escHtml(configs.length ? t('apps.noMatch') : t('apps.empty'))}</div>`;
       return;
     }
 
     const toggleFields = [
-      ['enabled', 'Aktif'],
+      ['enabled', t('apps.active')],
       ['blockOriginalBundle', 'Block'],
       ['injectWebView', 'WebView'],
       ['hollowProcess', 'Hollow'],
       ['dynamicLibrariesEnabled', 'DynLib'],
     ];
-    const preScripts = scripts.filter((s) => s.type === 'pre');
-    const postScripts = scripts.filter((s) => s.type === 'post');
 
     filtered.forEach((cfg) => {
       const el = document.createElement('div');
       el.className = 'item-card' + (selectedConfigId === cfg.id && activeMainView === 'apps' ? ' active' : '');
       const isHooked = hookedPackages.includes(cfg.targetPackage);
       const actionsHtml = toggleFields
-        .map(([f, label]) => `<span class="toggle-chip ${cfg[f] ? 'on' : ''}" data-field="${f}">${label}</span>`)
+        .map(([f, label]) => `<span class="toggle-chip ${cfg[f] ? 'on' : ''}" data-field="${f}">${escHtml(label)}</span>`)
         .join('');
 
       el.innerHTML = `
         <div class="title">
           <span style="font-family:var(--mono);font-size:12px">${escHtml(cfg.targetPackage)}</span>
-          <span class="mini-tag ${isHooked ? 'post' : ''}">${isHooked ? 'LSP ✓' : 'Kayıtlı'}</span>
+          <span class="mini-tag ${isHooked ? 'post' : ''}">${escHtml(isHooked ? t('apps.lspActive') : t('apps.registered'))}</span>
         </div>
         <div class="actions">${actionsHtml}</div>
       `;
@@ -958,10 +1207,10 @@
               field,
               value: !cfg[field],
             });
-            log(`Ayar güncellendi: ${cfg.targetPackage}.${field} = ${!cfg[field]}`, 'ok');
+            log(t('msg.cfgUpdated', { pkg: cfg.targetPackage, field, val: !cfg[field] }), 'ok');
             await selectDevice(selectedDeviceId, true);
           } catch (err) {
-            log(`Hata: ${err.message}`, 'err');
+            log(`${t('common.error')}: ${err.message}`, 'err');
             toast(err.message, 'err');
           }
         };
@@ -976,7 +1225,7 @@
     updateTabCounts();
     libList.innerHTML = '';
     if (!libs.length) {
-      libList.innerHTML = '<div class="empty-state">Kütüphane yok</div>';
+      libList.innerHTML = `<div class="empty-state">${escHtml(t('libs.empty'))}</div>`;
       return;
     }
     libs.forEach((l) => {
@@ -989,9 +1238,9 @@
         </div>
         <div class="sub">${escHtml(l.loadStage)}${l.sizeBytes ? ' • ' + formatSize(l.sizeBytes) : ''}</div>
         <div class="actions">
-          <button class="${l.enabled ? 'success' : 'secondary'} small" data-act="toggle">${l.enabled ? '● Aktif' : '○ Pasif'}</button>
-          <button class="secondary small" data-act="inspect">Semboller ›</button>
-          <button class="danger small" data-act="delete">Sil</button>
+          <button class="${l.enabled ? 'success' : 'secondary'} small" data-act="toggle">${escHtml(l.enabled ? t('common.active') : t('common.passive'))}</button>
+          <button class="secondary small" data-act="inspect">${escHtml(t('common.symbols'))}</button>
+          <button class="danger small" data-act="delete">${escHtml(t('common.delete'))}</button>
         </div>
       `;
       el.onclick = (e) => {
@@ -1009,14 +1258,14 @@
       };
       el.querySelector('[data-act="delete"]').onclick = async (e) => {
         e.stopPropagation();
-        if (!confirm(`'${l.name}' silinsin mi?`)) return;
+        if (!confirm(t('lib.deleteConfirm', { name: l.name }))) return;
         await sendRpc('libs.delete', { deviceId: selectedDeviceId, id: l.id });
         if (selectedLibId === l.id) {
           selectedLibId = null;
           switchMainView('welcome');
         }
-        log(`Kütüphane silindi: ${l.name}`, 'warn');
-        toast(`Silindi: ${l.name}`, 'info');
+        log(t('msg.libDeleted', { name: l.name }), 'warn');
+        toast(t('msg.libDeleted', { name: l.name }), 'info');
         await selectDevice(selectedDeviceId, true);
       };
       libList.appendChild(el);
@@ -1027,7 +1276,7 @@
     updateTabCounts();
     bundleList.innerHTML = '';
     if (!bundles.length) {
-      bundleList.innerHTML = '<div class="empty-state">Kurulu modül paketi yok</div>';
+      bundleList.innerHTML = `<div class="empty-state">${escHtml(t('bundles.empty'))}</div>`;
       return;
     }
     bundles.forEach((b) => {
@@ -1049,9 +1298,9 @@
         <div class="sub">${escHtml(b.targetPackage)}</div>
         ${tags.length ? `<div class="tag-row">${tags.join('')}</div>` : ''}
         <div class="actions">
-          <button class="${b.enabled ? 'success' : 'secondary'} small" data-act="toggle">${b.enabled ? '● Aktif' : '○ Pasif'}</button>
-          <button class="secondary small" data-act="inspect">Detay ›</button>
-          <button class="danger small" data-act="delete">Kaldır</button>
+          <button class="${b.enabled ? 'success' : 'secondary'} small" data-act="toggle">${escHtml(b.enabled ? t('common.active') : t('common.passive'))}</button>
+          <button class="secondary small" data-act="inspect">${escHtml(t('common.inspect'))}</button>
+          <button class="danger small" data-act="delete">${escHtml(t('common.remove'))}</button>
         </div>
       `;
       el.onclick = (e) => {
@@ -1065,19 +1314,19 @@
       el.querySelector('[data-act="toggle"]').onclick = async (e) => {
         e.stopPropagation();
         await sendRpc('bundles.toggle', { deviceId: selectedDeviceId, id: b.id, enabled: !b.enabled });
-        log(`Modül durumu: ${b.name} = ${!b.enabled ? 'Aktif' : 'Pasif'}`, 'ok');
+        log(t('msg.bundleToggled', { name: b.name, state: !b.enabled ? t('common.onShort') : t('common.offShort') }), 'ok');
         await selectDevice(selectedDeviceId, true);
       };
       el.querySelector('[data-act="delete"]').onclick = async (e) => {
         e.stopPropagation();
-        if (!confirm(`'${b.name}' modülü kaldırılsın mı?`)) return;
+        if (!confirm(t('bundle.removeConfirm', { name: b.name }))) return;
         await sendRpc('bundles.delete', { deviceId: selectedDeviceId, id: b.id });
         if (selectedBundleId === b.id) {
           selectedBundleId = null;
           switchMainView('welcome');
         }
-        log(`Modül kaldırıldı: ${b.name}`, 'warn');
-        toast(`Modül kaldırıldı: ${b.name}`, 'info');
+        log(t('msg.bundleRemoved', { name: b.name }), 'warn');
+        toast(t('msg.bundleRemoved', { name: b.name }), 'info');
         await selectDevice(selectedDeviceId, true);
       };
       bundleList.appendChild(el);
@@ -1092,10 +1341,10 @@
 
     const installedDate = b.installedAt ? new Date(b.installedAt).toLocaleString() : '—';
     const settingsList = [
-      ['Orijinal Bundle Engelle', Boolean(b.settings?.blockOriginalBundle)],
-      ['WebView Enjekte Et', Boolean(b.settings?.injectWebView)],
-      ['WebView Debugging', Boolean(b.settings?.enableWebViewDebugging)],
-      ['Hollow Process', Boolean(b.settings?.hollowProcess)],
+      [t('bundle.optBlockOriginal'), Boolean(b.settings?.blockOriginalBundle)],
+      [t('bundle.optInjectWebView'), Boolean(b.settings?.injectWebView)],
+      [t('bundle.optWebViewDebug'), Boolean(b.settings?.enableWebViewDebugging)],
+      [t('bundle.optHollowProcess'), Boolean(b.settings?.hollowProcess)],
     ];
 
     const libsHtml = (b.libraries && b.libraries.length)
@@ -1106,12 +1355,12 @@
                 <div class="k">${escHtml(bl.loadStage)} • ABI: ${escHtml(bl.abi)}</div>
                 <div class="v">${escHtml(bl.name)} ${bl.sizeBytes ? `(${formatSize(bl.sizeBytes)})` : ''}</div>
               </div>
-              <button class="secondary small" data-bd-lib-idx="${idx}" type="button">ƒ Semboller</button>
+              <button class="secondary small" data-bd-lib-idx="${idx}" type="button">ƒ ${escHtml(t('common.symbols'))}</button>
             </div>
             ${bl.sha256 ? `<div style="font-size:10px;color:var(--dim);margin-top:4px;font-family:var(--mono);word-break:break-all">SHA256: ${escHtml(bl.sha256)}</div>` : ''}
           </div>
         `).join('')
-      : '<div class="empty-state">Bu modülde gömülü .so kütüphanesi yok.</div>';
+      : `<div class="empty-state">${escHtml(t('bundle.noEmbeddedLibs'))}</div>`;
 
     const optsSchema = Array.isArray(b.optionsSchema) ? b.optionsSchema : [];
     const optsValues = b.optionValues || {};
@@ -1119,8 +1368,8 @@
       ? `
         <div class="detail-card">
           <h3>
-            <span>Modül Ayarları (${optsSchema.length})</span>
-            <button id="bdSaveOptsBtn" class="small">Ayarları Kaydet</button>
+            <span>${escHtml(t('bundle.optionsTitle', { count: optsSchema.length }))}</span>
+            <button id="bdSaveOptsBtn" class="small">${escHtml(t('bundle.saveOptions'))}</button>
           </h3>
           <div class="form-stack">
             ${optsSchema.map((opt) => {
@@ -1159,52 +1408,52 @@
       <div class="detail-header">
         <div>
           <h2>${escHtml(b.name)} <span class="pill info" style="vertical-align:middle">v${escHtml(b.version)}</span></h2>
-          <div class="sub">ID: ${escHtml(b.id)} • Hedef: ${escHtml(b.targetPackage)}</div>
+          <div class="sub">${escHtml(t('bundle.idTarget', { id: b.id, pkg: b.targetPackage }))}</div>
         </div>
         <div class="row">
-          <button id="bdRestartBtn" class="secondary small">↻ Yeniden Başlat</button>
-          <button id="bdToggleBtn" class="${b.enabled ? 'success' : 'secondary'}">${b.enabled ? '● Aktif' : '○ Pasif'}</button>
-          <button id="bdDeleteBtn" class="danger">Modülü Kaldır</button>
+          <button id="bdRestartBtn" class="secondary small">${escHtml(t('common.restart'))}</button>
+          <button id="bdToggleBtn" class="${b.enabled ? 'success' : 'secondary'}">${escHtml(b.enabled ? t('common.active') : t('common.passive'))}</button>
+          <button id="bdDeleteBtn" class="danger">${escHtml(t('bundle.removeBtn'))}</button>
         </div>
       </div>
 
       ${optionsCardHtml}
 
-      ${b.description ? `<div class="detail-card"><h3>Açıklama</h3><p style="margin:0;font-size:13px;line-height:1.6;color:var(--text)">${escHtml(b.description)}</p></div>` : ''}
+      ${b.description ? `<div class="detail-card"><h3>${escHtml(t('bundle.description'))}</h3><p style="margin:0;font-size:13px;line-height:1.6;color:var(--text)">${escHtml(b.description)}</p></div>` : ''}
 
       <div class="detail-card">
-        <h3>Modül Bilgileri</h3>
+        <h3>${escHtml(t('bundle.infoTitle'))}</h3>
         <div class="kv-grid">
-          <div class="kv-box"><div class="k">Hedef Paket</div><div class="v">${escHtml(b.targetPackage)}</div></div>
-          <div class="kv-box"><div class="k">Yazar</div><div class="v">${escHtml(b.author || 'Belirtilmedi')}</div></div>
-          <div class="kv-box"><div class="k">Manifest Sürümü</div><div class="v">v${escHtml(b.manifestVersion || 1)}</div></div>
-          <div class="kv-box"><div class="k">Kurulum Tarihi</div><div class="v">${escHtml(installedDate)}</div></div>
+          <div class="kv-box"><div class="k">${escHtml(t('bundle.targetPackage'))}</div><div class="v">${escHtml(b.targetPackage)}</div></div>
+          <div class="kv-box"><div class="k">${escHtml(t('bundle.author'))}</div><div class="v">${escHtml(b.author || t('common.unspecified'))}</div></div>
+          <div class="kv-box"><div class="k">${escHtml(t('bundle.manifestVersion'))}</div><div class="v">v${escHtml(b.manifestVersion || 1)}</div></div>
+          <div class="kv-box"><div class="k">${escHtml(t('bundle.installedAt'))}</div><div class="v">${escHtml(installedDate)}</div></div>
         </div>
       </div>
 
       <div class="detail-card">
-        <h3>Kapsam Ayarları</h3>
+        <h3>${escHtml(t('bundle.scopeSettings'))}</h3>
         <div class="row" style="flex-wrap:wrap;gap:8px">
-          ${settingsList.map(([lbl, on]) => `<span class="pill ${on ? 'ok' : ''}">${on ? '✓' : '✕'} ${lbl}</span>`).join('')}
+          ${settingsList.map(([lbl, on]) => `<span class="pill ${on ? 'ok' : ''}">${on ? '✓' : '✕'} ${escHtml(lbl)}</span>`).join('')}
           ${b.settings?.webViewUrl ? `<span class="pill info">URL: ${escHtml(b.settings.webViewUrl)}</span>` : ''}
         </div>
       </div>
 
       <div class="detail-card">
-        <h3>Gömülü Dinamik Kütüphaneler (${(b.libraries || []).length})</h3>
+        <h3>${escHtml(t('bundle.embeddedLibs', { count: (b.libraries || []).length }))}</h3>
         <div class="kv-grid">${libsHtml}</div>
       </div>
 
       ${b.preScript ? `
         <div class="detail-card">
-          <h3><span>Pre-Script (${escHtml(b.preScriptFile || 'pre.js')})</span><button class="secondary small" id="bdCopyPre">Kopyala</button></h3>
+          <h3><span>Pre-Script (${escHtml(b.preScriptFile || 'pre.js')})</span><button class="secondary small" id="bdCopyPre">${escHtml(t('editor.copy'))}</button></h3>
           <pre class="code-preview">${highlightJs(b.preScript)}</pre>
         </div>
       ` : ''}
 
       ${b.postScript ? `
         <div class="detail-card">
-          <h3><span>Post-Script (${escHtml(b.postScriptFile || 'post.js')})</span><button class="secondary small" id="bdCopyPost">Kopyala</button></h3>
+          <h3><span>Post-Script (${escHtml(b.postScriptFile || 'post.js')})</span><button class="secondary small" id="bdCopyPost">${escHtml(t('editor.copy'))}</button></h3>
           <pre class="code-preview">${highlightJs(b.postScript)}</pre>
         </div>
       ` : ''}
@@ -1270,34 +1519,34 @@
       <div class="detail-header">
         <div>
           <h2>${escHtml(lib.name)} <span class="pill info" style="vertical-align:middle">${escHtml(lib.abi)}</span></h2>
-          <div class="sub">${escHtml(lib.fileName)} • Aşama: ${escHtml(lib.loadStage)}</div>
+          <div class="sub">${escHtml(t('lib.stageSub', { file: lib.fileName, stage: lib.loadStage }))}</div>
         </div>
         <div class="row">
-          <button id="ldToggleBtn" class="${lib.enabled ? 'success' : 'secondary'}">${lib.enabled ? '● Aktif' : '○ Pasif'}</button>
-          <button id="ldDeleteBtn" class="danger">Sil</button>
+          <button id="ldToggleBtn" class="${lib.enabled ? 'success' : 'secondary'}">${escHtml(lib.enabled ? t('common.active') : t('common.passive'))}</button>
+          <button id="ldDeleteBtn" class="danger">${escHtml(t('common.delete'))}</button>
         </div>
       </div>
 
       <div class="detail-card">
-        <h3>Kütüphane Bilgileri</h3>
+        <h3>${escHtml(t('lib.infoTitle'))}</h3>
         <div class="kv-grid">
-          <div class="kv-box"><div class="k">Görünen Ad</div><div class="v">${escHtml(lib.name)}</div></div>
-          <div class="kv-box"><div class="k">Dosya Adı</div><div class="v">${escHtml(lib.fileName)}</div></div>
-          <div class="kv-box"><div class="k">Yükleme Aşaması</div><div class="v">${escHtml(lib.loadStage)}</div></div>
-          <div class="kv-box"><div class="k">Hedef ABI</div><div class="v">${escHtml(lib.abi)}</div></div>
-          <div class="kv-box"><div class="k">Boyut</div><div class="v">${lib.sizeBytes ? formatSize(lib.sizeBytes) : '—'}</div></div>
-          <div class="kv-box"><div class="k">Hermes Export</div><div class="v">${escHtml(lib.hermesExportHint || '—')}</div></div>
+          <div class="kv-box"><div class="k">${escHtml(t('lib.displayName'))}</div><div class="v">${escHtml(lib.name)}</div></div>
+          <div class="kv-box"><div class="k">${escHtml(t('lib.fileName'))}</div><div class="v">${escHtml(lib.fileName)}</div></div>
+          <div class="kv-box"><div class="k">${escHtml(t('lib.loadStage'))}</div><div class="v">${escHtml(lib.loadStage)}</div></div>
+          <div class="kv-box"><div class="k">${escHtml(t('lib.targetAbi'))}</div><div class="v">${escHtml(lib.abi)}</div></div>
+          <div class="kv-box"><div class="k">${escHtml(t('lib.size'))}</div><div class="v">${lib.sizeBytes ? formatSize(lib.sizeBytes) : '—'}</div></div>
+          <div class="kv-box"><div class="k">${escHtml(t('lib.hermesExport'))}</div><div class="v">${escHtml(lib.hermesExportHint || '—')}</div></div>
         </div>
         ${lib.sha256 ? `<div class="kv-box"><div class="k">SHA-256</div><div class="v">${escHtml(lib.sha256)}</div></div>` : ''}
       </div>
 
       <div class="detail-card">
         <h3>
-          <span>Dışa Aktarılan ELF Sembolleri (.dynsym)</span>
-          <span id="ldSymCount" class="pill">Yükleniyor…</span>
+          <span>${escHtml(t('lib.elfSymbols'))}</span>
+          <span id="ldSymCount" class="pill">${escHtml(t('common.loading'))}</span>
         </h3>
-        <input id="ldSymSearch" type="search" placeholder="Sembol ara (örn: sum, JNI_OnLoad, vivox)..." />
-        <div id="ldSymBody"><div class="empty-state">Cihazdan ELF sembol tablosu okunuyor…</div></div>
+        <input id="ldSymSearch" type="search" placeholder="${escHtml(t('lib.symSearchPlaceholder'))}" />
+        <div id="ldSymBody"><div class="empty-state">${escHtml(t('lib.symLoading'))}</div></div>
       </div>
     `;
 
@@ -1318,19 +1567,19 @@
       const res = await sendRpc('libs.symbols', { deviceId: selectedDeviceId, fileName: lib.fileName, id: lib.id });
       const sym = res.symbols || { functions: [], objects: [], other: [], total: 0 };
       const allObjs = [...(sym.objects || []), ...(sym.other || [])];
-      $('ldSymCount').textContent = `${(sym.functions || []).length} fonksiyon • ${allObjs.length} nesne • Toplam ${sym.total || 0}`;
+      $('ldSymCount').textContent = t('lib.symCount', { fns: (sym.functions || []).length, objs: allObjs.length, total: sym.total || 0 });
 
       const renderSyms = () => {
         const q = ($('ldSymSearch')?.value || '').trim().toLowerCase();
         const fns = (sym.functions || []).filter((n) => !q || n.toLowerCase().includes(q));
         const objs = allObjs.filter((n) => !q || n.toLowerCase().includes(q));
         if (!fns.length && !objs.length) {
-          $('ldSymBody').innerHTML = '<div class="empty-state">Eşleşen sembol bulunamadı.</div>';
+          $('ldSymBody').innerHTML = `<div class="empty-state">${escHtml(t('lib.symEmpty'))}</div>`;
           return;
         }
         const itemsHtml = [
-          ...fns.slice(0, 400).map((s) => `<div class="symbol-item" data-sym="${escHtml(s)}" title="FFI bind() kopyalamak için tıkla"><span class="sym-name">fn ${escHtml(s)}</span><span class="sym-copy">bind()</span></div>`),
-          ...objs.slice(0, 150).map((s) => `<div class="symbol-item obj" data-sym="${escHtml(s)}" title="Sembol adını kopyalamak için tıkla"><span class="sym-name">obj ${escHtml(s)}</span><span class="sym-copy">kopyala</span></div>`),
+          ...fns.slice(0, 400).map((s) => `<div class="symbol-item" data-sym="${escHtml(s)}" title="${escHtml(t('lib.symBindTitle'))}"><span class="sym-name">fn ${escHtml(s)}</span><span class="sym-copy">bind()</span></div>`),
+          ...objs.slice(0, 150).map((s) => `<div class="symbol-item obj" data-sym="${escHtml(s)}" title="${escHtml(t('lib.symCopyTitle'))}"><span class="sym-name">obj ${escHtml(s)}</span><span class="sym-copy">${escHtml(t('lib.symCopyLabel'))}</span></div>`),
         ].join('');
         $('ldSymBody').innerHTML = `<div class="symbol-list">${itemsHtml}</div>`;
         $('ldSymBody').querySelectorAll('.symbol-item').forEach((item) => {
@@ -1340,7 +1589,7 @@
               ? symName
               : `const ${symName.replace(/[^a-zA-Z0-9_$]/g, '_')} = globalThis.__XHermes.bind("${lib.name}", "${symName}", "i32", []);`;
             await navigator.clipboard.writeText(snippet);
-            toast(`Kopyalandı: ${symName}`, 'ok');
+            toast(t('msg.copied', { text: symName }), 'ok');
           };
         });
       };
@@ -1387,32 +1636,32 @@
     if (activeCfg) {
       const isHooked = hookedPackages.includes(activeCfg.targetPackage);
       const switches = [
-        ['enabled', 'Enjeksiyonu Etkinleştir', 'Bu uygulama için tüm kancalamaları açar/kapatır.'],
-        ['blockOriginalBundle', "Orijinal Bundle'ı Engelle", 'Uygulamanın kendi JS paketinin yüklenmesini iptal eder.'],
-        ['injectWebView', 'WebView Enjekte Et', 'React Native yerine tam ekran WebView yükler.'],
-        ['enableWebViewDebugging', 'WebView Debugging', 'Chrome DevTools ile uzaktan WebView hata ayıklamasını açar.'],
-        ['hollowProcess', 'Hollow Process (İçi Boş Süreç)', 'Application.onCreate ve ContentProvider adımlarını baypas eder.'],
-        ['dynamicLibrariesEnabled', 'Dynamic Library Injection (.so)', 'Seçili .so kütüphanelerini hedef sürece yükler ve __XHermes köprüsünü açar.'],
+        ['enabled', t('apps.swEnabled'), t('apps.swEnabledDesc')],
+        ['blockOriginalBundle', t('apps.swBlock'), t('apps.swBlockDesc')],
+        ['injectWebView', t('apps.swWebView'), t('apps.swWebViewDesc')],
+        ['enableWebViewDebugging', t('apps.swWebViewDebug'), t('apps.swWebViewDebugDesc')],
+        ['hollowProcess', t('apps.swHollow'), t('apps.swHollowDesc')],
+        ['dynamicLibrariesEnabled', t('apps.swDynLib'), t('apps.swDynLibDesc')],
       ];
       cfgDetailHtml = `
         <div class="detail-card">
           <h3>
-            <span>Hedef Yapılandırması: <code style="color:var(--text)">${escHtml(activeCfg.targetPackage)}</code></span>
+            <span>${escHtml(t('apps.cfgTitle'))} <code style="color:var(--text)">${escHtml(activeCfg.targetPackage)}</code></span>
             <div class="row">
-              <span class="pill ${isHooked ? 'ok' : 'err'}">${isHooked ? 'LSP ✓ Kapsamda' : 'Kapsam Dışı'}</span>
-              <button id="amRestartCfgBtn" class="secondary small">↻ Yeniden Başlat</button>
-              <button id="amDeleteCfgBtn" class="danger small">Kaldır</button>
+              <span class="pill ${isHooked ? 'ok' : 'err'}">${escHtml(isHooked ? t('apps.inScope') : t('apps.outOfScope'))}</span>
+              <button id="amRestartCfgBtn" class="secondary small">${escHtml(t('common.restart'))}</button>
+              <button id="amDeleteCfgBtn" class="danger small">${escHtml(t('common.remove'))}</button>
             </div>
           </h3>
           <div class="form-stack">
             ${switches.map(([field, title, desc]) => `
               <div class="setting-switch-row">
                 <div>
-                  <div class="st-title">${title}</div>
-                  <div class="st-desc">${desc}</div>
+                  <div class="st-title">${escHtml(title)}</div>
+                  <div class="st-desc">${escHtml(desc)}</div>
                 </div>
                 <button class="${activeCfg[field] ? 'success' : 'secondary'} small" data-cfg-toggle="${field}">
-                  ${activeCfg[field] ? '● Açık' : '○ Kapalı'}
+                  ${escHtml(activeCfg[field] ? t('common.on') : t('common.off'))}
                 </button>
               </div>
             `).join('')}
@@ -1420,33 +1669,33 @@
           ${activeCfg.injectWebView ? `
             <div class="row" style="margin-top:4px">
               <input id="amWebViewUrlInput" type="url" value="${escHtml(activeCfg.webViewUrl || '')}" placeholder="https://example.com" style="flex:1" />
-              <button id="amSaveWebViewUrlBtn" class="small">URL Kaydet</button>
+              <button id="amSaveWebViewUrlBtn" class="small">${escHtml(t('apps.saveUrl'))}</button>
             </div>
           ` : ''}
           <div class="kv-grid">
             <div class="kv-box">
-              <div class="k">Öncül Script (Pre)</div>
+              <div class="k">${escHtml(t('apps.preScript'))}</div>
               <select id="amPreSelect" style="width:100%;margin-top:6px">
-                <option value="">(Seçilmedi)</option>
+                <option value="">${escHtml(t('common.none'))}</option>
                 ${preScripts.map((s) => `<option value="${escHtml(s.id)}" ${activeCfg.preScriptId === s.id ? 'selected' : ''}>${escHtml(s.name)}</option>`).join('')}
               </select>
             </div>
             <div class="kv-box">
-              <div class="k">Ardıl Script (Post)</div>
+              <div class="k">${escHtml(t('apps.postScript'))}</div>
               <select id="amPostSelect" style="width:100%;margin-top:6px">
-                <option value="">(Seçilmedi)</option>
+                <option value="">${escHtml(t('common.none'))}</option>
                 ${postScripts.map((s) => `<option value="${escHtml(s.id)}" ${activeCfg.postScriptId === s.id ? 'selected' : ''}>${escHtml(s.name)}</option>`).join('')}
               </select>
             </div>
           </div>
           ${activeCfg.dynamicLibrariesEnabled ? `
             <div>
-              <div class="section-title" style="margin-bottom:6px">Enjekte Edilecek .so Kütüphaneleri</div>
+              <div class="section-title" style="margin-bottom:6px">${escHtml(t('apps.injectedLibs'))}</div>
               <div class="row" style="flex-wrap:wrap;gap:6px">
                 ${libs.length ? libs.map((l) => {
                   const sel = (activeCfg.dynamicLibraryIds || []).includes(l.id);
                   return `<span class="toggle-chip ${sel ? 'on' : ''}" data-cfg-lib="${escHtml(l.id)}">${sel ? '✓ ' : ''}${escHtml(l.name)} (${escHtml(l.loadStage)})</span>`;
-                }).join('') : '<small style="color:var(--dim)">Henüz .so kütüphanesi eklenmedi.</small>'}
+                }).join('') : `<small style="color:var(--dim)">${escHtml(t('apps.noLibsYet'))}</small>`}
               </div>
             </div>
           ` : ''}
@@ -1465,22 +1714,22 @@
               <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
                 <div class="row" style="justify-content:space-between;margin-bottom:8px">
                   <div>
-                    <strong style="font-size:13px">Frida Gadget Hazır Modu</strong>
-                    <div style="font-size:11px;color:var(--muted)">Otomatik libfrida-gadget.config.so üretir ve hedef sürece enjekte eder.</div>
+                    <strong style="font-size:13px">${escHtml(t('apps.fridaTitle'))}</strong>
+                    <div style="font-size:11px;color:var(--muted)">${escHtml(t('apps.fridaDesc'))}</div>
                   </div>
-                  <button id="amFgToggleBtn" class="${fg.enabled ? 'success' : 'secondary'} small" type="button">${fg.enabled ? 'Açık' : 'Kapalı'}</button>
+                  <button id="amFgToggleBtn" class="${fg.enabled ? 'success' : 'secondary'} small" type="button">${escHtml(fg.enabled ? t('common.onShort') : t('common.offShort'))}</button>
                 </div>
                 ${fg.enabled ? `
                   <div class="grid-2" style="gap:8px;margin-bottom:8px">
                     <div>
-                      <div class="section-title" style="margin-bottom:4px">Gadget .so Kütüphanesi</div>
+                      <div class="section-title" style="margin-bottom:4px">${escHtml(t('apps.fridaLib'))}</div>
                       <select id="amFgLibSelect" style="width:100%">
-                        <option value="">(Otomatik / Seçilmedi)</option>
+                        <option value="">${escHtml(t('apps.fridaAuto'))}</option>
                         ${libs.map((l) => `<option value="${escHtml(l.id)}" ${fg.libraryId === l.id ? 'selected' : ''}>${escHtml(l.name)} (${escHtml(l.abi)})</option>`).join('')}
                       </select>
                     </div>
                     <div>
-                      <div class="section-title" style="margin-bottom:4px">Mod &amp; Aşama</div>
+                      <div class="section-title" style="margin-bottom:4px">${escHtml(t('apps.fridaModeStage'))}</div>
                       <div class="row" style="gap:6px">
                         <select id="amFgModeSelect" style="flex:1">
                           <option value="listen" ${fg.mode === 'listen' ? 'selected' : ''}>Listen (Resume)</option>
@@ -1499,13 +1748,13 @@
                     <div class="row" style="gap:8px;margin-bottom:8px">
                       <input id="amFgAddrInput" type="text" value="${escHtml(fg.address)}" placeholder="127.0.0.1" style="flex:2" />
                       <input id="amFgPortInput" type="number" value="${Number(fg.port) || 27042}" placeholder="27042" style="flex:1" />
-                      <button id="amFgSaveBtn" class="small" type="button">Kaydet</button>
+                      <button id="amFgSaveBtn" class="small" type="button">${escHtml(t('modal.save'))}</button>
                     </div>
                   ` : `
                     <div style="margin-bottom:8px">
                       <textarea id="amFgScriptInput" rows="3" style="width:100%;font-family:var(--mono);font-size:12px">${escHtml(fg.scriptCode)}</textarea>
                       <div class="row" style="justify-content:flex-end;margin-top:6px">
-                        <button id="amFgSaveBtn" class="small" type="button">Frida Script Kaydet</button>
+                        <button id="amFgSaveBtn" class="small" type="button">${escHtml(t('apps.fridaSaveScript'))}</button>
                       </div>
                     </div>
                   `}
@@ -1527,22 +1776,22 @@
     appsManagerContainer.innerHTML = `
       <div class="detail-header">
         <div>
-          <h2>Cihazdaki Uygulamalar</h2>
-          <div class="sub">${installedApps.length} yüklü uygulama • ${installedApps.filter((a) => a.isReactNative).length} React Native • ${configs.length} kayıtlı hedef</div>
+          <h2>${escHtml(t('apps.title'))}</h2>
+          <div class="sub">${escHtml(t('apps.subtitle', { total: installedApps.length, rn: installedApps.filter((a) => a.isReactNative).length, configured: configs.length }))}</div>
         </div>
-        <button id="amRefreshAppsBtn" class="secondary small">↻ Listeyi Yenile</button>
+        <button id="amRefreshAppsBtn" class="secondary small">${escHtml(t('apps.refresh'))}</button>
       </div>
 
       ${cfgDetailHtml}
 
       <div class="detail-card">
         <h3>
-          <span>Yüklü Uygulamalar (${filteredApps.length})</span>
+          <span>${escHtml(t('apps.installedTitle', { count: filteredApps.length }))}</span>
           <button id="amRnFilterBtn" class="${appsRnOnly ? 'success' : 'secondary'} small">
-            ${appsRnOnly ? '✓ Sadece React Native' : 'Tüm Uygulamalar'}
+            ${escHtml(appsRnOnly ? t('apps.rnOnly') : t('apps.allApps'))}
           </button>
         </h3>
-        <input id="amAppsSearch" type="search" value="${escHtml(appsSearchQuery)}" placeholder="Uygulama adı veya paket adı ara..." />
+        <input id="amAppsSearch" type="search" value="${escHtml(appsSearchQuery)}" placeholder="${escHtml(t('apps.filterPlaceholder'))}" />
         <div class="apps-grid">
           ${filteredApps.length ? filteredApps.slice(0, 120).map((app) => {
             const existing = configs.find((c) => c.targetPackage.toLowerCase() === app.packageName.toLowerCase());
@@ -1554,15 +1803,15 @@
                 </div>
                 ${existing
                   ? `<div class="row">
-                       <button class="${existing.enabled ? 'success' : 'secondary'} small" data-app-toggle="${escHtml(existing.id)}">${existing.enabled ? 'Açık' : 'Kapalı'}</button>
-                       <button class="secondary small" data-app-restart="${escHtml(app.packageName)}" title="Uygulamayı yeniden başlat">↻</button>
-                       <button class="secondary small" data-app-open="${escHtml(existing.id)}">Ayar</button>
+                       <button class="${existing.enabled ? 'success' : 'secondary'} small" data-app-toggle="${escHtml(existing.id)}">${escHtml(existing.enabled ? t('common.onShort') : t('common.offShort'))}</button>
+                       <button class="secondary small" data-app-restart="${escHtml(app.packageName)}" title="${escHtml(t('apps.restartTitle'))}">↻</button>
+                       <button class="secondary small" data-app-open="${escHtml(existing.id)}">${escHtml(t('apps.configureBtn'))}</button>
                      </div>`
-                  : `<button class="small" data-app-add="${escHtml(app.packageName)}">+ Ekle</button>`
+                  : `<button class="small" data-app-add="${escHtml(app.packageName)}">${escHtml(t('apps.addBtn'))}</button>`
                 }
               </div>
             `;
-          }).join('') : '<div class="empty-state">Eşleşen uygulama bulunamadı.</div>'}
+          }).join('') : `<div class="empty-state">${escHtml(t('apps.noAppsMatch'))}</div>`}
         </div>
       </div>
     `;
@@ -1757,12 +2006,12 @@
     if (deviceChanged) {
       installedApps = [];
       hookedPackages = [];
+      selectedScript = null;
+      selectedBundleId = null;
+      selectedLibId = null;
+      selectedConfigId = null;
     }
-    createScriptBtn.disabled = false;
-    uploadSoBtn.disabled = false;
-    installBundleBtn.disabled = false;
-    addPkgBtn.disabled = false;
-    if (toggleDeviceLogsBtn) toggleDeviceLogsBtn.disabled = false;
+    syncDeviceControls();
     renderDevices();
 
     try {
@@ -1774,6 +2023,9 @@
         sendRpc('status.read', { deviceId }).catch(() => null),
         sendRpc('apps.hooked', { deviceId }).catch(() => ({ packages: [] })),
       ]);
+      // Guard against stale response if device disconnected while awaiting RPCs
+      if (selectedDeviceId !== deviceId || !isConnected) return;
+
       scripts = sRes.scripts || [];
       configs = cRes.configs || [];
       libs = lRes.libs || [];
@@ -1783,19 +2035,14 @@
       const abi = lRes.deviceAbi || 'arm64-v8a';
       const modActive = Boolean(stRes?.moduleActive);
       const fw = stRes?.frameworkInfo || '';
-      deviceTelemetry.innerHTML = `
-        <span class="pill ${modActive ? 'ok' : 'err'}" style="padding:2px 8px;font-size:10px">
-          ${modActive ? '● Modül Aktif' : '○ Modül Pasif'}
-        </span>
-        <span class="pill" style="padding:2px 8px;font-size:10px">${escHtml(abi)}</span>
-        ${fw ? `<span style="color:var(--muted);font-size:10.5px">${escHtml(fw)}</span>` : ''}
-      `;
-      deviceTelemetry.classList.add('visible');
+      lastTelemetryData = { modActive, abi, fw };
+      renderTelemetry();
 
       renderScripts();
       renderBundles();
       renderConfigs();
       renderLibs();
+      syncDeviceControls();
 
       if (activeMainView === 'editor' && selectedScript) {
         const refreshed = scripts.find((x) => x.id === selectedScript.id);
@@ -1811,10 +2058,15 @@
       }
 
       if (!silent) {
-        log(`Senkronize edildi (${scripts.length} betik, ${bundles.length} modül, ${configs.length} uygulama, ${libs.length} .so)`, 'ok');
+        log(
+          `${t('msg.deviceSelected', { name: getDeviceNameById(deviceId) })} (${t('telemetry.stats', { scripts: scripts.length, configs: configs.length, bundles: bundles.length, libs: libs.length })})`,
+          'ok',
+          'system',
+          { deviceId },
+        );
       }
     } catch (e) {
-      log(`Senkronizasyon hatası: ${e.message}`, 'err');
+      log(t('msg.deviceReadErr', { err: e.message }), 'err', 'system', { deviceId });
       toast(e.message, 'err');
     }
   }
@@ -2003,17 +2255,24 @@
   };
 
   // ── Connect / Disconnect ─────────────────────────────────────────────────
+  function rejectAllPending(reason) {
+    pending.forEach((p) => {
+      try { p.reject(new Error(reason)); } catch {}
+    });
+    pending.clear();
+  }
+
   function connectOrDisconnect() {
     if (isConnected && ws) {
       ws.close();
       return;
     }
     const token = tokenInput.value.trim();
-    if (!token) return toast('Lütfen XHERMES_TOKEN girin.', 'warn');
+    if (!token) return toast(t('msg.enterToken'), 'warn');
     localStorage.setItem('xhermes_token', token);
     if (ws) ws.close();
 
-    setStatus('Bağlanıyor…', 'warn');
+    setStatus('topbar.connecting', 'warn', true);
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     ws = new WebSocket(`${proto}//${location.host}/ws/client`);
 
@@ -2027,19 +2286,21 @@
           auth: { token },
         });
         isConnected = true;
-        setStatus('Bağlı', 'ok');
-        connectBtn.textContent = 'Kes';
+        setStatus('topbar.connected', 'ok', true);
+        connectBtn.textContent = t('topbar.disconnect');
         connectBtn.className = 'danger';
         refreshBtn.disabled = false;
         devices = hello.devices || [];
         renderDevices();
-        log(`Hub bağlantısı kuruldu (${devices.length} cihaz)`, 'ok');
+        syncDeviceControls();
+        log(`${t('msg.connectedAuth')} (${devices.length})`, 'ok');
+        toast(t('msg.connectedToast'), 'ok', 2000);
         if (devices.length === 1) selectDevice(devices[0].deviceId);
       } catch (e) {
         isConnected = false;
-        setStatus('Yetkisiz', 'err');
-        log(`Kimlik doğrulama hatası: ${e.message}`, 'err');
-        toast(`Kimlik doğrulama hatası: ${e.message}`, 'err');
+        setStatus('common.error', 'err', true);
+        log(t('msg.authError', { err: e.message }), 'err');
+        toast(t('msg.authError', { err: e.message }), 'err');
       }
     };
 
@@ -2053,22 +2314,29 @@
         return;
       }
       if (msg.method === 'devices.connected') {
-        devices = devices.filter((d) => d.deviceId !== msg.params.device.deviceId).concat(msg.params.device);
+        const dev = msg.params.device;
+        devices = devices.filter((d) => d.deviceId !== dev.deviceId).concat(dev);
         renderDevices();
-        log(`Cihaz bağlandı: ${msg.params.device.deviceName}`, 'ok');
-        toast(`Cihaz bağlandı: ${msg.params.device.deviceName}`, 'ok');
-        if (!selectedDeviceId) selectDevice(msg.params.device.deviceId);
+        log(t('msg.deviceConnected', { name: dev.deviceName }), 'ok', 'system', { deviceId: dev.deviceId, deviceName: dev.deviceName });
+        toast(t('msg.deviceConnectedToast', { name: dev.deviceName }), 'ok');
+        if (!selectedDeviceId) selectDevice(dev.deviceId);
       } else if (msg.method === 'devices.disconnected') {
-        devices = devices.filter((d) => d.deviceId !== msg.params.deviceId);
-        if (selectedDeviceId === msg.params.deviceId) {
-          selectedDeviceId = null;
-          deviceTelemetry.classList.remove('visible');
+        const leftId = msg.params.deviceId;
+        const leftName = getDeviceNameById(leftId);
+        devices = devices.filter((d) => d.deviceId !== leftId);
+        streamingDeviceIds.delete(leftId);
+        if (selectedDeviceId === leftId) {
+          resetDeviceState();
+          if (devices.length > 0) {
+            selectDevice(devices[0].deviceId);
+          }
         }
         renderDevices();
-        log(`Cihaz ayrıldı: ${msg.params.deviceId}`, 'warn');
-        toast(`Cihaz ayrıldı: ${msg.params.deviceId}`, 'warn');
-      } else if (msg.method === 'logs.entry' && msg.params?.deviceId === selectedDeviceId) {
-        appendDeviceLogEntry(msg.params);
+        syncDeviceControls();
+        log(t('msg.deviceDisconnected', { name: leftName }), 'warn', 'system', { deviceId: leftId, deviceName: leftName });
+        toast(t('msg.deviceDisconnectedToast', { name: leftName }), 'warn');
+      } else if (msg.method === 'logs.entry') {
+        appendDeviceLogEntry(msg.params || {});
       } else if (
         (msg.method === 'scripts.changed' ||
           msg.method === 'configs.changed' ||
@@ -2080,25 +2348,26 @@
       }
     };
 
+    ws.onerror = () => {
+      log(t('msg.wsError'), 'err');
+    };
+
     ws.onclose = () => {
+      const wasConnected = isConnected;
       isConnected = false;
-      setStatus('Bağlı Değil', '');
-      connectBtn.textContent = 'Bağlan';
+      rejectAllPending(t('msg.notConnected'));
+      streamingDeviceIds.clear();
+      devices = [];
+      setStatus('topbar.disconnected', '', true);
+      connectBtn.textContent = t('topbar.connect');
       connectBtn.className = '';
       refreshBtn.disabled = true;
-      createScriptBtn.disabled = true;
-      uploadSoBtn.disabled = true;
-      installBundleBtn.disabled = true;
-      addPkgBtn.disabled = true;
-      if (toggleDeviceLogsBtn) {
-        toggleDeviceLogsBtn.disabled = true;
-        toggleDeviceLogsBtn.textContent = '▶ Cihaz Logları';
-        toggleDeviceLogsBtn.className = 'secondary small';
-      }
-      deviceLogStreaming = false;
-      devices = [];
-      selectedDeviceId = null;
+      resetDeviceState();
       renderDevices();
+      if (wasConnected) {
+        log(t('msg.disconnected'), 'warn');
+        toast(t('msg.disconnectedToast'), 'warn');
+      }
     };
   }
 
@@ -2109,16 +2378,61 @@
       const res = await sendRpc('devices.list');
       devices = res.devices || [];
       renderDevices();
-      if (selectedDeviceId) await selectDevice(selectedDeviceId);
-      else if (devices.length === 1) await selectDevice(devices[0].deviceId);
-      toast('Veriler yenilendi', 'info', 1800);
+      if (selectedDeviceId && devices.some((d) => d.deviceId === selectedDeviceId)) {
+        await selectDevice(selectedDeviceId);
+      } else if (devices.length === 1) {
+        await selectDevice(devices[0].deviceId);
+      } else if (!devices.length) {
+        resetDeviceState();
+      }
+      toast(t('msg.appsRefreshed'), 'info', 1800);
     } catch (e) {
       toast(e.message, 'err');
     }
   };
 
+  // ── Language Toggle (TR / EN) ────────────────────────────────────────────
+  function applyLanguageUi() {
+    if (i18n) i18n.applyDom();
+    if (langToggleBtn && i18n) {
+      langToggleBtn.textContent = i18n.getLang().toUpperCase();
+    }
+    if (lastStatusKey) {
+      statusBadgeText.textContent = t(lastStatusKey);
+    }
+    connectBtn.textContent = isConnected ? t('topbar.disconnect') : t('topbar.connect');
+    const wrapped = codeShell.classList.contains('wrap');
+    wrapToggleBtn.textContent = `${t('editor.wrap')}: ${wrapped ? t('common.onShort') : t('common.offShort')}`;
+    renderDevices();
+    renderTelemetry();
+    renderScripts();
+    renderBundles();
+    renderConfigs();
+    renderLibs();
+    syncEditorVisuals();
+    updateLogStreamButton();
+    if (activeMainView === 'bundle' && selectedBundleId) {
+      const b = bundles.find((x) => x.id === selectedBundleId);
+      if (b) openBundleDetail(b);
+    } else if (activeMainView === 'lib' && selectedLibId) {
+      const l = libs.find((x) => x.id === selectedLibId);
+      if (l) openLibDetail(l);
+    } else if (activeMainView === 'apps') {
+      renderAppsManagerBody();
+    }
+    if (settingsModal.classList.contains('open')) {
+      updateModalSnippets();
+    }
+  }
+
+  if (langToggleBtn && i18n) {
+    langToggleBtn.onclick = () => i18n.toggleLang();
+    i18n.onChange(() => applyLanguageUi());
+  }
+
+  applyLanguageUi();
   loadServerInfo();
-  syncEditorVisuals();
+  syncDeviceControls();
 
   // Auto-connect if token was previously saved
   if (tokenInput.value.trim()) {

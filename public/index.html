@@ -3,184 +3,173 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>XHermes Remote Studio (XHMP v1 + MCP)</title>
+  <title>XHermes Remote Studio</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
+  <!-- Header / Topbar -->
   <header class="topbar">
     <div class="brand">
-      <div class="brand-logo">XH</div>
+      <div class="brand-logo"><img src="/favicon.svg" alt="XHermes" style="width:100%;height:100%;border-radius:10px;display:block" /></div>
       <div>
         <h1>XHermes Remote Studio</h1>
-        <small id="serverInfoSubtitle">XHMP v1 • MCP Ready</small>
+        <small id="serverInfoSubtitle" data-i18n="brand.subtitle">Uzak Yönetim Stüdyosu</small>
       </div>
     </div>
 
     <div class="auth-bar">
       <span id="tlsBadge" class="pill">HTTP/WS</span>
-      <span id="mcpBadge" class="pill info">MCP</span>
-      <span id="statusBadge" class="pill"><span class="status-dot"></span><span id="statusBadgeText">Bağlı Değil</span></span>
+      <span id="mcpBadge" class="pill">MCP</span>
+      <span id="statusBadge" class="pill"><span class="status-dot"></span><span id="statusBadgeText" data-i18n="topbar.disconnected">Bağlı Değil</span></span>
       <div class="token-field">
-        <input id="tokenInput" type="password" placeholder="XHERMES_TOKEN" autocomplete="off" />
-        <button id="toggleTokenVisBtn" class="eye-btn" type="button" title="Token'ı göster/gizle">👁</button>
+        <input id="tokenInput" type="password" placeholder="Auth Token yapıştırın..." data-i18n-placeholder="topbar.tokenPlaceholder" autocomplete="off" />
+        <button id="toggleTokenVisBtn" class="eye-btn" title="Tokenı göster/gizle" data-i18n-title="topbar.toggleToken" type="button">👁</button>
       </div>
-      <button id="connectBtn">Bağlan</button>
-      <button id="refreshBtn" class="secondary" disabled title="Cihaz verilerini yenile">↻ Yenile</button>
-      <button id="settingsBtn" class="secondary">⚙ Ayarlar &amp; MCP</button>
+      <button id="connectBtn" type="button" data-i18n="topbar.connect">Bağlan</button>
+      <button id="refreshBtn" class="secondary icon-only" disabled title="Yenile" data-i18n-title="apps.refresh" type="button">↻</button>
+      <button id="langToggleBtn" class="secondary small lang-btn" type="button" title="Dili değiştir (TR / EN)" data-i18n-title="topbar.langTitle">TR</button>
+      <button id="settingsBtn" class="secondary" type="button" data-i18n="topbar.settings">Ayarlar &amp; MCP</button>
     </div>
   </header>
 
+  <!-- Main Workspace -->
   <div class="workspace">
-    <!-- Left Sidebar -->
+    <!-- Sidebar -->
     <aside class="sidebar">
       <div class="sidebar-section">
         <div class="section-title">
-          <span>Bağlı Cihazlar</span>
+          <span data-i18n="sidebar.devices">Bağlı Cihazlar</span>
           <span id="deviceCountBadge" class="pill" style="padding:1px 7px;font-size:10px">0</span>
         </div>
         <div id="deviceList" class="form-stack">
-          <div class="empty-state">Önce sunucuya bağlanın</div>
+          <div class="empty-state" data-i18n="sidebar.connectFirst">Önce sunucuya bağlanın</div>
         </div>
         <div id="deviceTelemetry" class="device-telemetry"></div>
       </div>
 
       <div class="tabs">
-        <button class="tab-btn active" data-tab="scripts">
-          <span>Betikler</span>
+        <button class="tab-btn active" data-tab="scripts" type="button">
+          <span data-i18n="sidebar.tab.scripts">Betikler</span>
           <span id="tabCountScripts" class="tab-count">0</span>
         </button>
-        <button class="tab-btn" data-tab="bundles">
-          <span>Modüller</span>
+        <button class="tab-btn" data-tab="bundles" type="button">
+          <span data-i18n="sidebar.tab.bundles">Modüller</span>
           <span id="tabCountBundles" class="tab-count">0</span>
         </button>
-        <button class="tab-btn" data-tab="configs">
-          <span>Uyg.</span>
+        <button class="tab-btn" data-tab="configs" type="button">
+          <span data-i18n="sidebar.tab.apps">Uygulamalar</span>
           <span id="tabCountConfigs" class="tab-count">0</span>
         </button>
-        <button class="tab-btn" data-tab="libs">
-          <span>.so</span>
+        <button class="tab-btn" data-tab="libs" type="button">
+          <span data-i18n="sidebar.tab.libs">.so Libs</span>
           <span id="tabCountLibs" class="tab-count">0</span>
         </button>
       </div>
 
-      <!-- Scripts Tab -->
+      <!-- Tab: Scripts -->
       <div id="tab-scripts" class="sidebar-scroll">
+        <input id="scriptSearchInput" type="search" placeholder="Betik ara..." data-i18n-placeholder="scripts.searchPlaceholder" />
         <div class="panel-card form-stack">
-          <input id="newScriptNameInput" type="text" placeholder="Yeni script adı..." />
+          <input id="newScriptNameInput" placeholder="Yeni betik adı..." data-i18n-placeholder="scripts.newNamePlaceholder" />
           <div class="row">
             <select id="newScriptTypeSelect" style="flex:1">
-              <option value="pre">Pre-Script (Öncül)</option>
-              <option value="post">Post-Script (Ardıl)</option>
+              <option value="pre" data-i18n="scripts.preOption">Pre (Erken)</option>
+              <option value="post" data-i18n="scripts.postOption">Post (Sonra)</option>
             </select>
-            <button id="createScriptBtn" class="small" disabled>+ Oluştur</button>
+            <button id="createScriptBtn" class="small" disabled type="button" data-i18n="scripts.create">Oluştur</button>
           </div>
         </div>
-        <input id="scriptSearchInput" type="search" placeholder="Betik ara..." />
-        <div id="scriptList" class="form-stack">
-          <div class="empty-state">Cihaz seçilmedi</div>
-        </div>
+        <div id="scriptList" class="form-stack"></div>
       </div>
 
-      <!-- Bundles (Modules) Tab -->
+      <!-- Tab: Bundles -->
       <div id="tab-bundles" class="sidebar-scroll" style="display:none">
         <div class="panel-card form-stack">
-          <label id="bundleDropzone" class="dropzone" for="bundleFileInput">
-            <div class="dz-title">📦 Paket Seç veya Sürükle</div>
-            <div id="bundleFileLabel" class="dz-sub">.xhermes veya .zip paketi (manifest.json)</div>
-            <input id="bundleFileInput" type="file" accept=".zip,.xhermes" />
+          <label id="bundleDropzone" class="dropzone">
+            <div class="dz-title" data-i18n="bundles.dropTitle">.xhermes paketini sürükleyip bırakın</div>
+            <div id="bundleFileLabel" class="dz-sub" data-i18n="bundles.dropSub">veya dosya seçmek için tıklayın</div>
+            <input id="bundleFileInput" type="file" accept=".xhermes,.zip" />
           </label>
-          <button id="installBundleBtn" class="small" disabled>Cihaza Kur (.xhermes / .zip)</button>
+          <button id="installBundleBtn" class="small" disabled type="button" data-i18n="bundles.install">Modülü Cihaza Kur</button>
         </div>
-        <div id="bundleList" class="form-stack">
-          <div class="empty-state">Kurulu modül paketi yok</div>
-        </div>
+        <div id="bundleList" class="form-stack"></div>
       </div>
 
-      <!-- Target Apps Tab -->
+      <!-- Tab: Configs -->
       <div id="tab-configs" class="sidebar-scroll" style="display:none">
-        <div class="panel-card form-stack">
-          <div class="row">
-            <input id="newPkgInput" type="text" placeholder="com.hedef.uygulama" style="flex:1" />
-            <button id="addPkgBtn" class="small" disabled>+ Ekle</button>
-          </div>
+        <input id="configSearchInput" type="search" placeholder="Paket adı ara..." data-i18n-placeholder="apps.searchPlaceholder" />
+        <div class="panel-card row">
+          <input id="newPkgInput" placeholder="com.ornek.uygulama" data-i18n-placeholder="apps.addPlaceholder" style="flex:1;min-width:0" />
+          <button id="addPkgBtn" class="small" disabled type="button" data-i18n="apps.add">Ekle</button>
         </div>
-        <input id="configSearchInput" type="search" placeholder="Paket adı filtrele..." />
-        <div id="configList" class="form-stack">
-          <div class="empty-state">Cihaz seçilmedi</div>
-        </div>
+        <div id="configList" class="form-stack"></div>
       </div>
 
-      <!-- Dynamic Libraries Tab -->
+      <!-- Tab: Native .so Libs -->
       <div id="tab-libs" class="sidebar-scroll" style="display:none">
         <div class="panel-card form-stack">
-          <input id="soNameInput" type="text" placeholder="Özel Ad (opsiyonel, örn: libsum.so)" />
-          <input id="soExportInput" type="text" placeholder="Hermes Export Adı (opsiyonel)" />
-          <label id="soDropzone" class="dropzone" for="soFileInput">
-            <div class="dz-title">🧬 .so Kütüphanesi Seç / Sürükle</div>
-            <div id="soFileLabel" class="dz-sub">ELF shared library (.so)</div>
+          <label id="soDropzone" class="dropzone">
+            <div class="dz-title" data-i18n="libs.dropTitle">.so kütüphanesini sürükleyip bırakın</div>
+            <div id="soFileLabel" class="dz-sub" data-i18n="libs.dropSub">veya dosya seçmek için tıklayın</div>
             <input id="soFileInput" type="file" accept=".so" />
           </label>
+          <input id="soNameInput" placeholder="Görünen ad (örn: libvivox.so)" data-i18n-placeholder="libs.displayNamePlaceholder" />
+          <input id="soExportInput" placeholder="Hermes export (opsiyonel)" />
           <div class="row">
+            <select id="soAbiSelect" style="flex:1">
+              <option value="arm64-v8a">arm64-v8a</option>
+              <option value="armeabi-v7a">armeabi-v7a</option>
+              <option value="x86_64">x86_64</option>
+              <option value="x86">x86</option>
+            </select>
             <select id="soStageSelect" style="flex:1">
               <option value="before_bundle">before_bundle</option>
               <option value="early">early</option>
               <option value="after_bundle">after_bundle</option>
             </select>
-            <select id="soAbiSelect">
-              <option value="any">any</option>
-              <option value="arm64-v8a">arm64-v8a</option>
-              <option value="armeabi-v7a">armeabi-v7a</option>
-              <option value="x86_64">x86_64</option>
-            </select>
           </div>
-          <button id="uploadSoBtn" class="small" disabled>.so Cihaza Yükle</button>
+          <button id="uploadSoBtn" class="small" disabled type="button" data-i18n="libs.upload">Kütüphaneyi Cihaza Yükle</button>
         </div>
-        <div id="libList" class="form-stack">
-          <div class="empty-state">Kütüphane yok</div>
-        </div>
+        <div id="libList" class="form-stack"></div>
       </div>
     </aside>
 
     <!-- Main Contextual Workspace Pane -->
-    <section class="editor-pane">
-      <!-- 0. Welcome / Empty View -->
-      <div id="view-welcome" class="main-view active">
+    <main class="editor-pane">
+      <!-- View: Welcome / Empty State -->
+      <section id="view-welcome" class="main-view active">
         <div class="welcome-view">
-          <div class="brand-logo" style="width:52px;height:52px;font-size:20px;border-radius:16px">XH</div>
-          <h2>XHermes Remote Studio</h2>
-          <p>
-            Soldan bir <strong>Betik</strong> seçerek kod editörünü açabilir, bir <strong>Modül</strong>e basarak paket detaylarını görebilir,
-            bir <strong>.so</strong> kütüphanesine basarak ELF sembollerini inceleyebilir veya <strong>Uyg.</strong> sekmesinden cihazdaki yüklü uygulamaları yönetebilirsiniz.
-          </p>
+          <div class="brand-logo" style="width:52px;height:52px;border-radius:16px"><img src="/favicon.svg" alt="XHermes" style="width:100%;height:100%;border-radius:14px;display:block" /></div>
+          <h2 data-i18n="welcome.title">XHermes Uzak Stüdyo</h2>
+          <p data-i18n="welcome.body">Sol panelden bir betik seçerek kod editörünü açın, bir modül paketine basarak detaylarını inceleyin, bir .so kütüphanesine tıklayarak ELF sembollerini görün veya Uygulamalar sekmesinden cihazdaki uygulamaları yönetin.</p>
         </div>
-      </div>
+      </section>
 
-      <!-- 1. Script Code Editor View -->
-      <div id="view-editor" class="main-view">
+      <!-- View: Code Editor (Only visible when a Script is opened) -->
+      <section id="view-editor" class="main-view">
         <div class="editor-toolbar">
           <div class="editor-meta">
-            <strong id="editorTitle">Betik Seçilmedi</strong>
-            <span id="editorTypePill" class="pill" style="display:none">PRE</span>
-            <span id="dirtyDot" class="dirty-dot">● Kaydedilmedi</span>
+            <strong id="editorTitle" data-i18n="editor.selectScript">Bir betik seçin</strong>
+            <span id="editorTypePill" class="pill" style="display:none"></span>
+            <span id="dirtyDot" class="dirty-dot" data-i18n="editor.unsaved">● Kaydedilmedi</span>
           </div>
           <div class="row" style="flex-wrap:wrap">
-            <button id="wrapToggleBtn" class="secondary small" title="Satır kaydırmayı aç/kapat">Kaydır: Kapalı</button>
-            <button id="copyCodeBtn" class="secondary small" disabled title="Kodu panoya kopyala">Kopyala</button>
-            <button id="downloadCodeBtn" class="secondary small" disabled title=".js olarak indir">İndir</button>
-            <button id="deleteScriptBtn" class="danger small" style="display:none">Sil</button>
-            <button id="saveRestartBtn" class="secondary small" disabled title="Kaydet ve bu betiği kullanan hedef uygulamayı yeniden başlat">Kaydet &amp; ↻</button>
-            <button id="saveScriptBtn" disabled>Kaydet (Ctrl+S)</button>
+            <button id="wrapToggleBtn" class="secondary small" title="Satır kaydırma (Word Wrap)" data-i18n-title="editor.wrapTitle" type="button" data-i18n="editor.wrap">Kaydır</button>
+            <button id="copyCodeBtn" class="secondary small" disabled type="button" data-i18n="editor.copy">Kopyala</button>
+            <button id="downloadCodeBtn" class="secondary small" disabled type="button" data-i18n="editor.download">İndir</button>
+            <button id="deleteScriptBtn" class="danger small" style="display:none" type="button" data-i18n="editor.delete">Sil</button>
+            <button id="saveScriptBtn" class="small" disabled type="button" data-i18n="editor.save">Kaydet (Ctrl+S)</button>
+            <button id="saveRestartBtn" class="success small" disabled title="Betiği cihaza kaydeder ve hedef uygulamayı yeniden başlatır" data-i18n-title="editor.saveRestartTitle" type="button" data-i18n="editor.saveRestart">Kaydet &amp; Yeniden Başlat</button>
           </div>
         </div>
 
         <div class="snippet-bar">
-          <span style="font-size:11px;color:var(--dim);flex-shrink:0">Hızlı Ekle:</span>
-          <button class="snippet-btn" data-snippet="globalThis.__XHermes">__XHermes</button>
-          <button class="snippet-btn" data-snippet='const fn = globalThis.__XHermes.bind("libsum.so", "sum", "i32", ["i32", "i32"]);\nconst res = await fn(3, 5);\nconsole.log(res);'>FFI bind()</button>
-          <button class="snippet-btn" data-snippet='const fnStr = globalThis.__XHermes.bind("libdemo.so", "hello", "str", ["str"]);\nconsole.log(await fnStr("world"));'>FFI str</button>
-          <button class="snippet-btn" data-snippet='await globalThis.__XHermes.hasSymbol("libsum.so", "sum");'>hasSymbol()</button>
-          <button class="snippet-btn" data-snippet='console.log("[XHermes]", );'>console.log()</button>
-          <button class="snippet-btn" data-snippet="(async function() {\n  \n})();">async IIFE</button>
+          <span style="font-size:11px;color:var(--dim);font-weight:700;margin-right:4px" data-i18n="editor.snippets">Snippets:</span>
+          <button class="snippet-btn" data-snippet="ffi" type="button">FFI bind()</button>
+          <button class="snippet-btn" data-snippet="fetch" type="button">fetch() Hook</button>
+          <button class="snippet-btn" data-snippet="console" type="button">Log Tracer</button>
+          <button class="snippet-btn" data-snippet="guard" type="button">__XHermes Guard</button>
         </div>
 
         <div id="codeShell" class="code-shell">
@@ -191,145 +180,138 @@
               id="codeInput"
               class="code-input"
               spellcheck="false"
-              autocapitalize="off"
               autocomplete="off"
               autocorrect="off"
-              placeholder="// Düzenlemek için soldan bir betik seçin veya yeni oluşturun"
+              autocapitalize="off"
+              placeholder="Sol panelden bir cihaz ve betik seçin..."
+              data-i18n-placeholder="editor.placeholder"
               disabled
             ></textarea>
           </div>
         </div>
 
         <div class="editor-statusbar">
-          <span id="cursorStatus">Satır 1, Sütun 1</span>
-          <span id="fileSizeStatus">0 satır • 0.0 KB • JavaScript</span>
-        </div>
-      </div>
-
-      <!-- 2. Module (Bundle) Detail View -->
-      <div id="view-bundle" class="main-view">
-        <div id="bundleDetailContainer" class="detail-scroll"></div>
-      </div>
-
-      <!-- 3. Dynamic Library (.so) Detail & Exported Symbols View -->
-      <div id="view-lib" class="main-view">
-        <div id="libDetailContainer" class="detail-scroll"></div>
-      </div>
-
-      <!-- 4. Installed Apps & Target Config Manager View -->
-      <div id="view-apps" class="main-view">
-        <div id="appsManagerContainer" class="detail-scroll"></div>
-      </div>
-
-      <div id="consoleDrawer" class="console-drawer">
-        <div id="consoleResizeHandle" class="console-resize-handle" title="Sürükleyerek konsol yüksekliğini ayarla (çift tıkla: sıfırla)"></div>
-        <div id="consoleHeader" class="console-header">
-          <div class="row">
-            <span id="consoleToggleIcon">▾</span>
-            <span>CANLI LOG &amp; OLAY GÜNLÜĞÜ</span>
-            <span id="logCountPill" class="pill" style="padding:0 6px;font-size:10px">0</span>
+          <div class="row" style="gap:14px">
+            <span id="cursorStatus">Ln 1, Col 1</span>
+            <span id="fileSizeStatus">0 B</span>
           </div>
-          <div class="row" style="gap:6px">
-            <select id="logCatFilter" class="small" style="width:auto;padding:3px 7px;font-size:11px" title="Log kategorisi filtresi">
-              <option value="all">Tümü</option>
-              <option value="xhermes">XHermes</option>
-              <option value="js">JS</option>
-              <option value="ffi">FFI</option>
-              <option value="error">Hata/Uyarı</option>
+          <span id="statusLastSaved" data-i18n="editor.ready">Hazır</span>
+        </div>
+      </section>
+
+      <!-- View: Module (.xhermes) Detail -->
+      <section id="view-bundle" class="main-view">
+        <div id="bundleDetailContainer" class="detail-scroll"></div>
+      </section>
+
+      <!-- View: Native Library (.so) Detail & Exported Symbols -->
+      <section id="view-lib" class="main-view">
+        <div id="libDetailContainer" class="detail-scroll"></div>
+      </section>
+
+      <!-- View: Installed Device Apps & Target Config Manager -->
+      <section id="view-apps" class="main-view">
+        <div id="appsManagerContainer" class="detail-scroll"></div>
+      </section>
+
+      <!-- Collapsible & Resizable Console Drawer -->
+      <section id="consoleDrawer" class="console-drawer">
+        <div id="consoleResizeHandle" class="console-resize-handle" title="Konsol yüksekliğini değiştirmek için sürükleyin" data-i18n-title="console.resizeTitle"></div>
+        <div id="consoleHeader" class="console-header">
+          <div class="row" style="gap:8px;min-width:0">
+            <span id="consoleToggleIcon">▾</span>
+            <span data-i18n="console.title">KONSOL &amp; OLAY AKIŞI</span>
+            <span id="logCountPill" class="pill" style="padding:1px 7px;font-size:10px">0</span>
+          </div>
+          <div class="row" style="gap:6px;flex-wrap:wrap" onclick="event.stopPropagation()">
+            <select id="logDeviceSelect" class="console-select" title="Log akışı ve filtreleme cihazı" data-i18n-title="console.deviceTitle">
+              <option value="all" data-i18n="console.deviceAll">Tüm Cihazlar</option>
             </select>
-            <button id="toggleDeviceLogsBtn" class="secondary small" type="button" disabled title="Android cihazdan canlı logcat akışını başlat/durdur">▶ Cihaz Logları</button>
-            <button id="exportLogsBtn" class="secondary small" type="button" title="Logları .log dosyası olarak indir">Dışa Aktar</button>
-            <button id="clearLogBtn" class="secondary small" type="button">Temizle</button>
+            <select id="logCatFilter" class="console-select" title="Log kategorisi filtresi" data-i18n-title="console.catTitle">
+              <option value="all" data-i18n="console.catAll">Tümü</option>
+              <option value="system">SYS</option>
+              <option value="repl">REPL</option>
+              <option value="xhermes">XHermes</option>
+              <option value="ffi">FFI</option>
+              <option value="js">ReactNativeJS</option>
+              <option value="error">Errors / Warn</option>
+            </select>
+            <button id="toggleDeviceLogsBtn" class="secondary small" style="padding:2px 8px;font-size:10.5px" disabled title="Cihazdan canlı logcat akışını başlat/durdur" data-i18n-title="console.logsTitle" type="button" data-i18n="console.startLogs">▶ Cihaz Logları</button>
+            <button id="exportLogsBtn" class="secondary small" style="padding:2px 8px;font-size:10.5px" type="button" data-i18n="editor.download">İndir</button>
+            <button id="clearLogBtn" class="secondary small" style="padding:2px 8px;font-size:10.5px" type="button" data-i18n="console.clear">Temizle</button>
           </div>
         </div>
         <div id="logBox" class="console-body"></div>
-        <div class="row console-repl-bar" style="padding:6px 10px;gap:6px;border-top:1px solid var(--border);background:var(--surface-2)">
-          <span style="font-family:var(--mono);font-size:11px;color:var(--accent);font-weight:700">REPL</span>
-          <select id="replPkgSelect" class="small" style="width:auto;max-width:210px;padding:4px 8px;font-size:11px" title="Hedef uygulama paketi">
-            <option value="">Hedef paket…</option>
+        <div class="console-repl-bar" style="display:flex;gap:6px;padding:6px 10px;border-top:1px solid var(--border);background:var(--surface-2);align-items:center">
+          <select id="replPkgSelect" style="max-width:210px;font-size:11px;padding:4px 8px;height:28px" title="REPL hedef uygulaması" data-i18n-title="console.replPkgTitle" disabled>
+            <option value="" data-i18n="console.replNoPkg">(Hedef uygulama yok)</option>
           </select>
-          <input id="replCodeInput" type="text" placeholder="> globalThis.__XHermes.version (Enter ile çalıştır)" style="flex:1;font-family:var(--mono);font-size:12px;padding:5px 8px" />
-          <button id="replRunBtn" class="small" type="button">Çalıştır</button>
+          <input id="replCodeInput" type="text" placeholder="Canlı JS REPL ifadesi (örn: globalThis.__XHermes.version) — Enter ile çalıştır..." data-i18n-placeholder="console.replPlaceholder" style="flex:1;min-width:0;font-family:var(--mono);font-size:11.5px;padding:4px 10px;height:28px" disabled />
+          <button id="replRunBtn" class="small" style="height:28px;padding:0 12px" disabled type="button" data-i18n="console.replRun">▶ Çalıştır</button>
         </div>
-      </div>
-    </section>
+      </section>
+    </main>
   </div>
 
   <!-- Settings & MCP Modal -->
   <div id="settingsModal" class="modal-backdrop">
     <div class="modal">
       <div class="row" style="justify-content:space-between">
-        <h2>Sunucu Ayarları, Bağlantı &amp; MCP</h2>
-        <button id="closeModalBtn" class="secondary small">Kapat</button>
+        <h2 data-i18n="modal.title">Sunucu Ayarları &amp; MCP Entegrasyonu</h2>
+        <button id="closeModalBtn" class="secondary small" type="button" data-i18n="modal.close">Kapat</button>
       </div>
 
-      <div class="modal-section">
-        <div class="section-title">Yedekleme &amp; Geri Yükleme (Backup / Restore)</div>
-        <p style="margin:0 0 8px;font-size:12px;color:var(--muted)">
-          Seçili Android cihazdaki tüm hedef uygulama ayarlarını ve özel betikleri JSON olarak indirin veya yedekten geri yükleyin.
-        </p>
-        <div class="row" style="gap:8px">
-          <button id="exportBackupBtn" class="secondary small" type="button">Yedek İndir (.json)</button>
-          <button id="importBackupBtn" class="secondary small" type="button">Yedek Yükle (.json)</button>
-          <input id="importBackupInput" type="file" accept=".json,application/json" style="display:none" />
-        </div>
-      </div>
-
-      <div class="modal-section">
-        <div class="section-title">
-          <span>Android Uygulaması İçin Hızlı Bağlantı &amp; QR Eşleştirme</span>
-          <span class="pill ok" style="padding:1px 7px;font-size:10px">Tek Dokunuş</span>
-        </div>
-        <p style="margin:0 0 10px;font-size:12px;color:var(--muted)">
-          XHermes Android → <strong>Ayarlar → Uzak Bağlantı → QR Tara</strong> ile veya telefon kamerasıyla aşağıdaki QR kodu okutun; adres ve token otomatik doldurulur (ngrok veya yerel ağ ile uyumludur):
-        </p>
+      <div class="modal-section form-stack">
+        <div class="section-title" style="margin-bottom:2px" data-i18n="modal.androidSection">Android Uygulaması Bağlantısı &amp; QR Eşleştirme</div>
         <div class="qr-pair-row">
-          <div id="pairQrContainer" class="qr-box" title="XHermes Eşleştirme QR Kodu"></div>
-          <div class="qr-pair-meta">
-            <div class="row" style="margin-bottom:8px">
-              <input id="deviceWsUrlBox" type="text" readonly style="flex:1;font-family:var(--mono);font-size:12px" />
-              <button id="copyDeviceUrlBtn" class="secondary small">Adresi Kopyala</button>
+          <div id="pairQrContainer" class="qr-box" aria-label="XHermes QR Pairing"></div>
+          <div class="form-stack qr-pair-meta">
+            <div class="row">
+              <input id="deviceWsUrlBox" readonly style="flex:1;font-family:var(--mono)" />
+              <button id="copyDeviceUrlBtn" class="secondary small" type="button" data-i18n="modal.copy">Kopyala</button>
             </div>
-            <div class="row" style="gap:8px;flex-wrap:wrap">
-              <button id="copyPairUriBtn" class="small" type="button">Eşleştirme Linki Kopyala (xhermes://pair)</button>
+            <div class="row">
+              <button id="copyPairUriBtn" class="secondary small" type="button" data-i18n="modal.copyUri">xhermes:// URI Kopyala</button>
             </div>
-            <div id="pairQrHint" style="margin-top:8px;font-size:11px;color:var(--muted)"></div>
+            <small id="pairQrHint" style="color:var(--muted);line-height:1.45" data-i18n="modal.qrHintNoToken">
+              İpucu: Üstteki Token alanına erişim tokenını girerseniz QR koda otomatik eklenir.
+            </small>
+            <small style="color:var(--dim);line-height:1.45" data-i18n="modal.qrSub">
+              XHermes Android uygulamasında Uzak Yönetim -&gt; QR Tara ile telefon kamerasından okutarak anında bağlanın.
+            </small>
           </div>
         </div>
       </div>
 
-      <div class="modal-section">
-        <div class="section-title">Sabit Auth Token Ayarla</div>
-        <p style="margin:0 0 8px;font-size:12px;color:var(--muted)">
-          Belirlenen token sunucunun kalıcı yapılandırma dosyasına kaydedilir ve yeniden başlatmalarda sabit kalır.
-        </p>
+      <div class="modal-section form-stack">
+        <div class="section-title" style="margin-bottom:2px" data-i18n="modal.fixedTokenSection">Sabit Auth Token (Kalıcı)</div>
         <div class="row">
-          <input id="fixedTokenInput" type="text" placeholder="Yeni sabit token (en az 6 karakter)" style="flex:1" />
-          <button id="saveFixedTokenBtn">Kaydet</button>
+          <input id="fixedTokenInput" type="password" placeholder="Yeni sabit token (en az 6 karakter)" data-i18n-placeholder="modal.fixedTokenPlaceholder" style="flex:1" />
+          <button id="saveFixedTokenBtn" class="small" type="button" data-i18n="modal.save">Kaydet</button>
         </div>
+        <small style="color:var(--muted)" data-i18n="modal.fixedTokenDesc">Kaydedildiğinde sunucu yeniden başlatılsa bile bu token geçerli kalır.</small>
       </div>
 
-      <div class="modal-section">
-        <div class="section-title">HTTPS / WSS (TLS) Yapılandırması</div>
-        <p style="margin:0 0 8px;font-size:12px;color:var(--muted)">
-          TLS varsayılan olarak kapalıdır. Global CLI veya ortam değişkenleriyle etkinleştirebilirsiniz:
-        </p>
-        <pre class="code-box">xhermes-server --https --cert ./certs/fullchain.pem --key ./certs/privkey.pem</pre>
+      <div class="modal-section form-stack">
+        <div class="section-title" style="margin-bottom:2px" data-i18n="modal.backupSection">Cihaz Yapılandırma Yedeği (JSON)</div>
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <button id="exportBackupBtn" class="secondary small" type="button" disabled data-i18n="modal.backupExport">⬇ Yedeği İndir (.json)</button>
+          <button id="importBackupBtn" class="secondary small" type="button" disabled data-i18n="modal.backupImport">⬆ Yedekten Geri Yükle</button>
+          <input id="importBackupInput" type="file" accept=".json" style="display:none" />
+        </div>
+        <small style="color:var(--muted)" data-i18n="modal.backupDesc">Seçili Android cihazdaki tüm hedef uygulama ayarlarını ve betikleri tek JSON dosyasına dışa aktarır veya geri yükler.</small>
       </div>
 
-      <div class="modal-section">
-        <div class="section-title">
-          <span>MCP (Model Context Protocol) İstemci Yapılandırması</span>
+      <div class="modal-section form-stack">
+        <div class="section-title" style="margin-bottom:2px">
+          <span data-i18n="modal.mcpSection">Yapay Zeka (MCP) Bağlantısı</span>
           <span id="mcpToolsCountBadge" class="pill info" style="padding:1px 7px;font-size:10px">—</span>
         </div>
-        <p style="margin:0 0 8px;font-size:12px;color:var(--muted)">
-          AI istemcilerinizi (Antigravity, Claude, Cursor vb.) doğrudan bu sunucunun <code>/mcp</code> ucuna bağlayabilirsiniz:
-        </p>
         <pre id="mcpSnippetBox" class="code-box"></pre>
-        <div id="mcpToolsList" class="mcp-tool-chips"></div>
-        <div class="row" style="margin-top:10px">
-          <button id="copyMcpBtn" class="secondary small">MCP JSON Kopyala</button>
+        <div class="row" style="justify-content:flex-end">
+          <button id="copyMcpBtn" class="secondary small" type="button" data-i18n="modal.copyJson">JSON Kopyala</button>
         </div>
+        <div id="mcpToolsList" class="mcp-tool-chips"></div>
       </div>
     </div>
   </div>
@@ -337,6 +319,7 @@
   <!-- Toast Container -->
   <div id="toastContainer" class="toast-container"></div>
 
+  <script src="/i18n.js"></script>
   <script src="/qr.js"></script>
   <script src="/app.js"></script>
 </body>
