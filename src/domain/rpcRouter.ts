@@ -47,7 +47,6 @@ export class RpcRouter {
           new Error(`Device did not respond to '${method}' within ${this.rpcTimeoutMs}ms`),
         );
       }, this.rpcTimeoutMs);
-      timer.unref?.();
 
       this.pendingForwards.set(forwardId, {
         deviceId: resolved.deviceId,
@@ -110,7 +109,6 @@ export class RpcRouter {
         }
       }
     }, this.rpcTimeoutMs);
-    timer.unref?.();
 
     this.pendingForwards.set(forwardId, {
       clientId,
