@@ -1,11 +1,14 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import type { LogEntry } from '../../../src/protocol/types';
+
+export type LogCategory = 'all' | 'xhermes' | 'ffi' | 'rn' | 'vector' | 'repl' | 'sys';
 
 export interface ConsoleItem {
   id: number;
   kind: 'log' | 'repl-in' | 'repl-out' | 'sys';
   level?: string;
   tag?: string;
+  category?: LogCategory;
   text: string;
   ts: string;
 }
@@ -23,6 +26,18 @@ interface ConsolePanelProps {
   onEvalRepl: (pkgName: string, code: string) => Promise<void>;
 }
 
+export function detectLogCategory(item: Pick<ConsoleItem, 'kind' | 'tag' | 'text' | 'category'>): LogCategory {
+  if (item.category && item.category !== 'all') return item.category;
+  if (item.kind === 'repl-in' || item.kind === 'repl-out') return 'repl';
+  if (item.kind === 'sys') return 'sys';
+  const hay = `${item.tag ?? ''} ${item.text}`.toLowerCase();
+  if (hay.includes('xhermes-ffi') || hay.includes('/ffi') || hay.includes('libffi') || hay.includes('jsi')) return 'ffi';
+  if (hay.includes('reactnativejs') || hay.includes('hermes')) return 'rn';
+  if (hay.includes('vector') || hay.includes('lsposed') || hay.includes('xposed')) return 'vector';
+  if (hay.includes('xhermes')) return 'xhermes';
+  return 'sys';
+}
+
 export const ConsolePanel: React.FC<ConsolePanelProps> = ({
   t,
   connected,
@@ -35,19 +50,42 @@ export const ConsolePanel: React.FC<ConsolePanelProps> = ({
   onClear,
   onEvalRepl,
 }) => {
-  const [height, setHeight] = useState(210);
+  const [height, setHeight] = useState(230);
   const [filter, setFilter] = useState('');
+  const [activeCat, setActiveCat] = useState<LogCategory>('all');
   const [replPkg, setReplPkg] = useState('');
   const [replCode, setReplCode] = useState('');
   const [running, setRunning] = useState(false);
   const dragStartY = useRef<number | null>(null);
-  const dragStartH = useRef<number>(210);
+  const dragStartH = useRef<number>(230);
 
   const effectivePkg = replPkg && replPackages.includes(replPkg) ? replPkg : (replPackages[0] ?? '');
 
-  const visibleEntries = entries.filter(
-    (e) => !filter || e.text.toLowerCase().includes(filter.toLowerCase()) || (e.tag ?? '').toLowerCase().includes(filter.toLowerCase()),
-  );
+  const categoryCounts = useMemo(() => {
+    const counts: Record<LogCategory, number> = {
+      all: entries.length,
+      xhermes: 0,
+      ffi: 0,
+      rn: 0,
+      vector: 0,
+      repl: 0,
+      sys: 0,
+    };
+    for (const e of entries) {
+      const cat = detectLogCategory(e);
+      if (cat !== 'all') counts[cat]++;
+    }
+    return counts;
+  }, [entries]);
+
+  const visibleEntries = useMemo(() => {
+    const q = filter.trim().toLowerCase();
+    return entries.filter((e) => {
+      if (activeCat !== 'all' && detectLogCategory(e) !== activeCat) return false;
+      if (!q) return true;
+      return e.text.toLowerCase().includes(q) || (e.tag ?? '').toLowerCase().includes(q);
+    });
+  }, [entries, activeCat, filter]);
 
   const startResize = (e: React.MouseEvent) => {
     dragStartY.current = e.clientY;
@@ -55,7 +93,7 @@ export const ConsolePanel: React.FC<ConsolePanelProps> = ({
     const onMove = (ev: MouseEvent) => {
       if (dragStartY.current === null) return;
       const delta = dragStartY.current - ev.clientY;
-      setHeight(Math.max(120, Math.min(520, dragStartH.current + delta)));
+      setHeight(Math.max(130, Math.min(540, dragStartH.current + delta)));
     };
     const onUp = () => {
       dragStartY.current = null;
@@ -83,6 +121,16 @@ export const ConsolePanel: React.FC<ConsolePanelProps> = ({
     if (item.kind === 'repl-in') return 'var(--primary)';
     return 'var(--text)';
   };
+
+  const catDefs: Array<{ id: LogCategory; label: string }> = [
+    { id: 'all', label: t('console.cat.all') },
+    { id: 'xhermes', label: 'XHermes' },
+    { id: 'ffi', label: 'FFI' },
+    { id: 'rn', label: 'ReactNativeJS' },
+    { id: 'vector', label: 'Vector' },
+    { id: 'repl', label: 'REPL' },
+    { id: 'sys', label: t('console.cat.sys') },
+  ];
 
   return (
     <div
@@ -124,14 +172,33 @@ export const ConsolePanel: React.FC<ConsolePanelProps> = ({
             ▶ {t('console.startLogs')}
           </button>
         )}
+
+        <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
+          {catDefs.map((c) => {
+            const active = activeCat === c.id;
+            return (
+              <button
+                key={c.id}
+                type="button"
+                className={`small ${active ? '' : 'secondary'}`}
+                style={{ padding: '3px 8px', fontSize: 11, borderRadius: 999 }}
+                onClick={() => setActiveCat(c.id)}
+              >
+                {c.label}
+                {categoryCounts[c.id] > 0 ? ` (${categoryCounts[c.id]})` : ''}
+              </button>
+            );
+          })}
+        </div>
+
+        <div style={{ flex: 1 }} />
         <input
           type="search"
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
           placeholder={t('console.filter')}
-          style={{ width: 180 }}
+          style={{ width: 160 }}
         />
-        <div style={{ flex: 1 }} />
         <button type="button" className="small secondary" onClick={onClear}>
           {t('console.clear')}
         </button>

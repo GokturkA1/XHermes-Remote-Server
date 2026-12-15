@@ -11,10 +11,13 @@ import { ToggleSwitch } from './ToggleSwitch';
 interface AppsManagerViewProps {
   t: (key: string) => string;
   config: PackageConfig | null;
+  configs: PackageConfig[];
   scripts: ScriptItem[];
   libs: DynamicLibraryItem[];
   installedApps: InstalledAppInfo[];
   hookedPackages: string[];
+  onSelectConfig: (cfg: PackageConfig | null) => void;
+  onToggleConfigEnabled: (cfg: PackageConfig, enabled: boolean) => Promise<void>;
   onSaveConfig: (cfg: PackageConfig) => Promise<void>;
   onDeleteConfig: (id: string) => Promise<void>;
   onRestartApp: (packageName: string) => Promise<void>;
@@ -40,10 +43,13 @@ const getAppTitle = (a: InstalledAppInfo): string =>
 export const AppsManagerView: React.FC<AppsManagerViewProps> = ({
   t,
   config,
+  configs,
   scripts,
   libs,
   installedApps,
   hookedPackages,
+  onSelectConfig,
+  onToggleConfigEnabled,
   onSaveConfig,
   onDeleteConfig,
   onRestartApp,
@@ -89,13 +95,26 @@ export const AppsManagerView: React.FC<AppsManagerViewProps> = ({
     setDraft({ ...draft, dynamicLibraryIds: Array.from(current) });
   };
 
+  const configByPkg = new Map<string, PackageConfig>();
+  for (const c of configs) {
+    const p = getCfgPkg(c);
+    if (p) configByPkg.set(p, c);
+  }
+
   return (
     <div style={{ flex: 1, overflow: 'auto', padding: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
       {draft ? (
         <>
           <div className="panel-card" style={{ padding: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
             <div>
-              <div className="row" style={{ gap: 8 }}>
+              <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="secondary small"
+                  onClick={() => onSelectConfig(null)}
+                >
+                  ← {t('apps.backToList')}
+                </button>
                 <h2 style={{ margin: 0, fontSize: 18 }}>{pkgName || draft.id}</h2>
                 {isHooked && <span className="pill ok">{t('apps.hooked')}</span>}
                 <span className={`pill ${draft.enabled ? 'info' : ''}`}>
@@ -270,75 +289,112 @@ export const AppsManagerView: React.FC<AppsManagerViewProps> = ({
           </div>
         </>
       ) : (
-        <div className="panel-card" style={{ padding: 16 }}>
-          <h2 style={{ margin: '0 0 6px', fontSize: 17 }}>{t('apps.manageTitle')}</h2>
-          <div style={{ color: 'var(--muted)', fontSize: 12.5 }}>{t('apps.selectPrompt')}</div>
+        /* When no scope app is selected, show ONLY the full Installed Device Apps list */
+        <div className="panel-card form-stack" style={{ padding: 16, gap: 12, flex: 1, minHeight: 0 }}>
+          <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+            <div className="row" style={{ gap: 8 }}>
+              <h2 style={{ margin: 0, fontSize: 16 }}>
+                {t('apps.installedApps')} ({filteredInstalled.length})
+              </h2>
+              <span className="pill info">⚛ RN: {rnCount}</span>
+            </div>
+
+            <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
+              <ToggleSwitch
+                checked={onlyReactNative}
+                onChange={setOnlyReactNative}
+                label={t('apps.onlyRn')}
+              />
+              <ToggleSwitch
+                checked={showSystemApps}
+                onChange={setShowSystemApps}
+                label={t('apps.showSystem')}
+              />
+              <input
+                type="search"
+                value={appSearch}
+                onChange={(e) => setAppSearch(e.target.value)}
+                placeholder={t('apps.search')}
+                style={{ width: 200 }}
+              />
+              {onRefreshApps && (
+                <button type="button" className="secondary small" onClick={() => void onRefreshApps()}>
+                  ↻ {t('apps.refreshList')}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {filteredInstalled.length === 0 ? (
+            <div className="empty-state">{t('apps.empty')}</div>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 10, overflow: 'auto', paddingRight: 4, flex: 1 }}>
+              {filteredInstalled.map((app) => {
+                const scoped = configByPkg.get(app.packageName);
+                const appHooked = hookedPackages.includes(app.packageName);
+                return (
+                  <div key={app.packageName} className="installed-app-row">
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div className="row" style={{ gap: 6 }}>
+                        <span style={{ fontSize: 12.5, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {getAppTitle(app)} {app.isReactNative ? '⚛' : ''}
+                        </span>
+                        {appHooked && <span className="pill ok" style={{ fontSize: 10 }}>{t('apps.hooked')}</span>}
+                      </div>
+                      <div style={{ fontSize: 11, color: 'var(--muted)', fontFamily: 'var(--mono)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: 2 }}>
+                        {app.packageName}
+                      </div>
+                    </div>
+                    <div className="row" style={{ gap: 6, flexShrink: 0 }}>
+                      {scoped ? (
+                        <>
+                          <ToggleSwitch
+                            checked={scoped.enabled}
+                            onChange={(next) => void onToggleConfigEnabled(scoped, next)}
+                          />
+                          <button
+                            type="button"
+                            className="small secondary"
+                            title={t('apps.restart')}
+                            onClick={() => void onRestartApp(app.packageName)}
+                          >
+                            ↻
+                          </button>
+                          <button
+                            type="button"
+                            className="small secondary"
+                            onClick={() => onSelectConfig(scoped)}
+                          >
+                            {t('apps.configure')}
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            className="small secondary"
+                            title={t('apps.restart')}
+                            onClick={() => void onRestartApp(app.packageName)}
+                          >
+                            ↻
+                          </button>
+                          <button
+                            type="button"
+                            className="small"
+                            onClick={() => void onAddPackage(app.packageName)}
+                          >
+                            + {t('apps.add')}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
-
-      {/* Installed Device Apps Browser with "React Native Only" filter */}
-      <div className="panel-card form-stack" style={{ padding: 16, gap: 12 }}>
-        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-          <div className="row" style={{ gap: 8 }}>
-            <h3 style={{ margin: 0, fontSize: 14 }}>
-              {t('apps.installedApps')} ({filteredInstalled.length})
-            </h3>
-            <span className="pill info">⚛ RN: {rnCount}</span>
-          </div>
-
-          <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
-            <ToggleSwitch
-              checked={onlyReactNative}
-              onChange={setOnlyReactNative}
-              label={t('apps.onlyRn')}
-            />
-            <ToggleSwitch
-              checked={showSystemApps}
-              onChange={setShowSystemApps}
-              label={t('apps.showSystem')}
-            />
-            <input
-              type="search"
-              value={appSearch}
-              onChange={(e) => setAppSearch(e.target.value)}
-              placeholder={t('apps.search')}
-              style={{ width: 200 }}
-            />
-            {onRefreshApps && (
-              <button type="button" className="secondary small" onClick={() => void onRefreshApps()}>
-                ↻ {t('apps.refreshList')}
-              </button>
-            )}
-          </div>
-        </div>
-
-        {filteredInstalled.length === 0 ? (
-          <div className="empty-state">{t('apps.empty')}</div>
-        ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 8, maxHeight: 340, overflow: 'auto', paddingRight: 4 }}>
-            {filteredInstalled.map((app) => (
-              <div key={app.packageName} className="installed-app-row">
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <div style={{ fontSize: 12.5, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {getAppTitle(app)} {app.isReactNative ? '⚛' : ''}
-                  </div>
-                  <div style={{ fontSize: 11, color: 'var(--muted)', fontFamily: 'var(--mono)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {app.packageName}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="small secondary"
-                  style={{ flexShrink: 0 }}
-                  onClick={() => onAddPackage(app.packageName)}
-                >
-                  +
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
     </div>
   );
 };

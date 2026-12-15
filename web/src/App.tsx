@@ -268,7 +268,7 @@ export const App: React.FC = () => {
         return;
       }
       if (tab === 'configs') {
-        setSelection({ kind: 'config', id: configs[0]?.id ?? null });
+        setSelection({ kind: 'config', id: null });
       } else if (tab === 'bundles') {
         if (bundles[0]) setSelection({ kind: 'bundle', id: bundles[0].id });
         else setSelection({ kind: 'welcome' });
@@ -367,6 +367,29 @@ export const App: React.FC = () => {
             }
           }}
           onSelectConfig={(c) => setSelection({ kind: 'config', id: c.id })}
+          onToggleConfigEnabled={async (cfg, enabled) => {
+            if (!selectedDeviceId) return;
+            try {
+              await clientRef.current!.request('configs.toggle', {
+                deviceId: selectedDeviceId,
+                id: cfg.id,
+                field: 'enabled',
+                value: enabled,
+              });
+              await loadDeviceData(selectedDeviceId);
+            } catch (err: unknown) {
+              showToast(err instanceof Error ? err.message : String(err), 'err');
+            }
+          }}
+          onRestartPackage={async (packageName) => {
+            if (!selectedDeviceId) return;
+            try {
+              await clientRef.current!.request('apps.restart', { deviceId: selectedDeviceId, packageName });
+              showToast(`Restarted ${packageName}`);
+            } catch (err: unknown) {
+              showToast(err instanceof Error ? err.message : String(err), 'err');
+            }
+          }}
           onAddPackage={async (packageName) => {
             if (!selectedDeviceId) return;
             try {
@@ -469,6 +492,8 @@ export const App: React.FC = () => {
               <BundleDetailView
                 t={t}
                 bundle={selectedBundle}
+                deviceAbi={deviceAbi}
+                hookedPackages={hookedPackages}
                 onToggle={async (id, enabled) => {
                   if (!selectedDeviceId) return;
                   try {
@@ -540,10 +565,26 @@ export const App: React.FC = () => {
               <AppsManagerView
                 t={t}
                 config={selectedConfig}
+                configs={configs}
                 scripts={scripts}
                 libs={libs}
                 installedApps={installedApps}
                 hookedPackages={hookedPackages}
+                onSelectConfig={(cfg) => setSelection({ kind: 'config', id: cfg ? cfg.id : null })}
+                onToggleConfigEnabled={async (cfg, enabled) => {
+                  if (!selectedDeviceId) return;
+                  try {
+                    await clientRef.current!.request('configs.toggle', {
+                      deviceId: selectedDeviceId,
+                      id: cfg.id,
+                      field: 'enabled',
+                      value: enabled,
+                    });
+                    await loadDeviceData(selectedDeviceId);
+                  } catch (err: unknown) {
+                    showToast(err instanceof Error ? err.message : String(err), 'err');
+                  }
+                }}
                 onRefreshApps={async () => {
                   if (!selectedDeviceId) return;
                   const res = await clientRef.current!.request('apps.list', { deviceId: selectedDeviceId });

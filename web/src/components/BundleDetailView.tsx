@@ -5,6 +5,8 @@ import { ToggleSwitch } from './ToggleSwitch';
 interface BundleDetailViewProps {
   t: (key: string) => string;
   bundle: InstalledBundle;
+  deviceAbi: string;
+  hookedPackages: string[];
   onToggle: (id: string, enabled: boolean) => Promise<void>;
   onSaveOptions: (id: string, values: Record<string, unknown>) => Promise<void>;
   onRestartTarget: (packageName: string) => Promise<void>;
@@ -23,6 +25,8 @@ function formatInstalledAt(raw: unknown): string {
 export const BundleDetailView: React.FC<BundleDetailViewProps> = ({
   t,
   bundle,
+  deviceAbi,
+  hookedPackages,
   onToggle,
   onSaveOptions,
   onRestartTarget,
@@ -33,11 +37,14 @@ export const BundleDetailView: React.FC<BundleDetailViewProps> = ({
   const [optionValues, setOptionValues] = useState<Record<string, unknown>>(bundle.optionValues ?? {});
   const [showPre, setShowPre] = useState(false);
   const [showPost, setShowPost] = useState(false);
+  const [showRaw, setShowRaw] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   useEffect(() => {
     setOptionValues(bundle.optionValues ?? {});
     setShowPre(false);
     setShowPost(false);
+    setShowRaw(false);
   }, [bundle.id, bundle.optionValues]);
 
   const options: BundleOptionDef[] = Array.isArray((bundle as any).optionsSchema)
@@ -50,12 +57,22 @@ export const BundleDetailView: React.FC<BundleDetailViewProps> = ({
   const preCode = String((bundle as any).preScript ?? bundle.preScriptCode ?? '');
   const postCode = String((bundle as any).postScript ?? bundle.postScriptCode ?? '');
   const settings = (bundle.settings && typeof bundle.settings === 'object' ? bundle.settings : {}) as Record<string, any>;
+  const isTargetHooked = hookedPackages.includes(bundle.targetPackage);
 
-  const activeFlags: string[] = [];
-  if (settings.blockOriginalBundle) activeFlags.push(t('apps.blockOriginal'));
-  if (settings.hollowProcess) activeFlags.push(t('apps.hollow'));
-  if (settings.injectWebView) activeFlags.push(t('apps.webview'));
-  if (settings.enableWebViewDebugging) activeFlags.push(t('apps.webviewDebug'));
+  const totalLines =
+    (preCode.trim() ? preCode.split('\n').length : 0) +
+    (postCode.trim() ? postCode.split('\n').length : 0);
+  const totalLibBytes = libraries.reduce((acc, l) => acc + (Number(l.sizeBytes) || 0), 0);
+
+  const copyCode = async (key: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey((c) => (c === key ? null : c)), 1500);
+    } catch {
+      // ignore
+    }
+  };
 
   const resetDefaults = () => {
     const next: Record<string, unknown> = {};
@@ -64,6 +81,13 @@ export const BundleDetailView: React.FC<BundleDetailViewProps> = ({
     }
     setOptionValues(next);
   };
+
+  const flagRows: Array<{ label: string; enabled: boolean }> = [
+    { label: t('apps.blockOriginal'), enabled: Boolean(settings.blockOriginalBundle) },
+    { label: t('apps.hollow'), enabled: Boolean(settings.hollowProcess) },
+    { label: t('apps.webview'), enabled: Boolean(settings.injectWebView) },
+    { label: t('apps.webviewDebug'), enabled: Boolean(settings.enableWebViewDebugging) },
+  ];
 
   return (
     <div style={{ flex: 1, overflow: 'auto', padding: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -77,6 +101,7 @@ export const BundleDetailView: React.FC<BundleDetailViewProps> = ({
               <span className={`pill ${bundle.enabled ? 'ok' : ''}`}>
                 {bundle.enabled ? t('bundles.toggleOn') : t('bundles.toggleOff')}
               </span>
+              {isTargetHooked && <span className="pill ok">{t('apps.hooked')}</span>}
             </div>
             {bundle.description && (
               <p style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--muted)', lineHeight: 1.5 }}>
@@ -102,7 +127,7 @@ export const BundleDetailView: React.FC<BundleDetailViewProps> = ({
           </div>
         </div>
 
-        {/* Metadata Grid */}
+        {/* Rich Metadata Grid */}
         <div className="meta-grid">
           <div className="meta-box">
             <div className="meta-k">ID</div>
@@ -120,19 +145,33 @@ export const BundleDetailView: React.FC<BundleDetailViewProps> = ({
             <div className="meta-k">{t('bundles.installedAt')}</div>
             <div className="meta-v">{formatInstalledAt(bundle.installedAt)}</div>
           </div>
+          <div className="meta-box">
+            <div className="meta-k">{t('bundles.scripts')}</div>
+            <div className="meta-v">
+              {totalLines} {t('scripts.lines')}
+            </div>
+          </div>
+          <div className="meta-box">
+            <div className="meta-k">{t('bundles.libs')}</div>
+            <div className="meta-v">
+              {libraries.length} ({(totalLibBytes / 1024).toFixed(1)} KB)
+            </div>
+          </div>
         </div>
 
-        {activeFlags.length > 0 && (
+        {/* Settings Flags Summary */}
+        <div>
+          <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 6 }}>{t('bundles.settingsTable')}</div>
           <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 11, color: 'var(--muted)', marginRight: 4 }}>{t('bundles.flags')}:</span>
-            {activeFlags.map((flag) => (
-              <span key={flag} className="pill warn">
-                {flag}
+            {flagRows.map((f) => (
+              <span key={f.label} className={`pill ${f.enabled ? 'ok' : ''}`}>
+                {f.enabled ? '✓ ' : '✕ '}
+                {f.label}
               </span>
             ))}
-            {settings.webViewUrl && <span className="pill">{String(settings.webViewUrl)}</span>}
+            {settings.webViewUrl && <span className="pill info">{String(settings.webViewUrl)}</span>}
           </div>
-        )}
+        </div>
       </div>
 
       {/* Bundle Options */}
@@ -212,16 +251,21 @@ export const BundleDetailView: React.FC<BundleDetailViewProps> = ({
 
           {preCode.trim().length > 0 && (
             <div className="switch-card">
-              <div className="row" style={{ justifyContent: 'space-between' }}>
+              <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                 <div className="row" style={{ gap: 8 }}>
                   <span className="pill info">{t('bundles.preScript')}</span>
                   <span className="pill">
                     {preCode.split('\n').length} {t('scripts.lines')} • {(preCode.length / 1024).toFixed(1)} KB
                   </span>
                 </div>
-                <button type="button" className="secondary small" onClick={() => setShowPre((v) => !v)}>
-                  {showPre ? t('bundles.hideCode') : t('bundles.showCode')}
-                </button>
+                <div className="row" style={{ gap: 6 }}>
+                  <button type="button" className="secondary small" onClick={() => copyCode('pre', preCode)}>
+                    {copiedKey === 'pre' ? t('settings.copied') : t('settings.copy')}
+                  </button>
+                  <button type="button" className="secondary small" onClick={() => setShowPre((v) => !v)}>
+                    {showPre ? t('bundles.hideCode') : t('bundles.showCode')}
+                  </button>
+                </div>
               </div>
               {showPre && <pre className="code-preview">{preCode}</pre>}
             </div>
@@ -229,16 +273,21 @@ export const BundleDetailView: React.FC<BundleDetailViewProps> = ({
 
           {postCode.trim().length > 0 && (
             <div className="switch-card">
-              <div className="row" style={{ justifyContent: 'space-between' }}>
+              <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                 <div className="row" style={{ gap: 8 }}>
                   <span className="pill ok">{t('bundles.postScript')}</span>
                   <span className="pill">
                     {postCode.split('\n').length} {t('scripts.lines')} • {(postCode.length / 1024).toFixed(1)} KB
                   </span>
                 </div>
-                <button type="button" className="secondary small" onClick={() => setShowPost((v) => !v)}>
-                  {showPost ? t('bundles.hideCode') : t('bundles.showCode')}
-                </button>
+                <div className="row" style={{ gap: 6 }}>
+                  <button type="button" className="secondary small" onClick={() => copyCode('post', postCode)}>
+                    {copiedKey === 'post' ? t('settings.copied') : t('settings.copy')}
+                  </button>
+                  <button type="button" className="secondary small" onClick={() => setShowPost((v) => !v)}>
+                    {showPost ? t('bundles.hideCode') : t('bundles.showCode')}
+                  </button>
+                </div>
               </div>
               {showPost && <pre className="code-preview">{postCode}</pre>}
             </div>
@@ -256,14 +305,23 @@ export const BundleDetailView: React.FC<BundleDetailViewProps> = ({
             const rawFile = String(lib.fileName || lib.file || lib.name || '');
             const storedFile = rawFile.includes('/') ? rawFile : `bundles/${bundle.id}/${rawFile}`;
             const displayName = String(lib.name || rawFile.split('/').pop() || `lib-${idx}.so`);
+            const libAbi = String(lib.abi || 'any');
+            const abiOk = !deviceAbi || libAbi === 'any' || libAbi === deviceAbi;
             return (
               <div key={lib.id || `${storedFile}-${idx}`} className="installed-app-row">
                 <div style={{ minWidth: 0, flex: 1 }}>
-                  <div style={{ fontSize: 13, fontWeight: 700 }}>{displayName}</div>
-                  <div style={{ fontSize: 11, color: 'var(--muted)', fontFamily: 'var(--mono)', marginTop: 2 }}>
-                    {storedFile} • {lib.abi || 'any'} • {lib.loadStage || 'before_bundle'}
+                  <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: 13, fontWeight: 700 }}>{displayName}</span>
+                    <span className={`pill ${abiOk ? 'ok' : 'warn'}`}>
+                      {libAbi} • {abiOk ? t('bundles.abiMatch') : t('bundles.abiMismatch')}
+                    </span>
+                    <span className="pill">{lib.loadStage || 'before_bundle'}</span>
+                  </div>
+                  <div style={{ fontSize: 11, color: 'var(--muted)', fontFamily: 'var(--mono)', marginTop: 4 }}>
+                    {storedFile}
                     {lib.sizeBytes ? ` • ${(Number(lib.sizeBytes) / 1024).toFixed(1)} KB` : ''}
-                    {lib.sha256 ? ` • sha256:${String(lib.sha256).slice(0, 10)}…` : ''}
+                    {lib.sha256 ? ` • sha256:${String(lib.sha256).slice(0, 12)}…` : ''}
+                    {lib.hermesExportHint ? ` • export:${lib.hermesExportHint}` : ''}
                   </div>
                 </div>
                 <button
@@ -279,6 +337,25 @@ export const BundleDetailView: React.FC<BundleDetailViewProps> = ({
           })}
         </div>
       )}
+
+      {/* Raw JSON Inspector */}
+      <div className="panel-card" style={{ padding: 12 }}>
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <strong style={{ fontSize: 12.5, color: 'var(--muted)' }}>{t('bundles.rawJson')}</strong>
+          <button type="button" className="secondary small" onClick={() => setShowRaw((v) => !v)}>
+            {showRaw ? t('bundles.hideCode') : t('bundles.showCode')}
+          </button>
+        </div>
+        {showRaw && (
+          <pre className="code-preview">
+            {JSON.stringify(
+              { ...bundle, preScript: preCode ? `<${preCode.length} chars>` : '', postScript: postCode ? `<${postCode.length} chars>` : '' },
+              null,
+              2,
+            )}
+          </pre>
+        )}
+      </div>
     </div>
   );
 };

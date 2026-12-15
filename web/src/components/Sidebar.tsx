@@ -33,6 +33,8 @@ interface SidebarProps {
   onSelectBundle: (bundle: InstalledBundle) => void;
   onInstallBundle: (file: File) => Promise<void>;
   onSelectConfig: (cfg: PackageConfig) => void;
+  onToggleConfigEnabled: (cfg: PackageConfig, enabled: boolean) => Promise<void>;
+  onRestartPackage: (pkgName: string) => Promise<void>;
   onAddPackage: (pkgName: string) => Promise<void>;
   onSelectLib: (lib: DynamicLibraryItem) => void;
   onUploadLib: (file: File, meta: { name: string; abi: NativeAbi; loadStage: LibraryLoadStage; exportHint: string }) => Promise<void>;
@@ -58,6 +60,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSelectBundle,
   onInstallBundle,
   onSelectConfig,
+  onToggleConfigEnabled,
+  onRestartPackage,
   onAddPackage,
   onSelectLib,
   onUploadLib,
@@ -309,22 +313,50 @@ export const Sidebar: React.FC<SidebarProps> = ({
             {filteredConfigs.length === 0 ? (
               <div className="empty-state">{t('apps.empty')}</div>
             ) : (
-              filteredConfigs.map((cfg) => (
-                <button
-                  key={cfg.id}
-                  type="button"
-                  className={`item-card ${selectedId === cfg.id ? 'active' : ''}`}
-                  onClick={() => onSelectConfig(cfg)}
-                  style={{ textAlign: 'left', width: '100%' }}
-                >
-                  <div className="item-title">{getCfgPkg(cfg)}</div>
-                  <div className="item-sub">
-                    <span className={`pill ${cfg.enabled ? 'ok' : ''}`}>
-                      {cfg.enabled ? t('bundles.toggleOn') : t('bundles.toggleOff')}
-                    </span>
+              filteredConfigs.map((cfg) => {
+                const pkg = getCfgPkg(cfg);
+                return (
+                  <div
+                    key={cfg.id}
+                    className={`item-card ${selectedId === cfg.id ? 'active' : ''}`}
+                    onClick={() => onSelectConfig(cfg)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') onSelectConfig(cfg);
+                    }}
+                  >
+                    <div className="item-title">
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{pkg}</span>
+                      <span className={`pill ${cfg.enabled ? 'ok' : ''}`} style={{ flexShrink: 0 }}>
+                        {cfg.enabled ? t('bundles.toggleOn') : t('bundles.toggleOff')}
+                      </span>
+                    </div>
+                    <div
+                      className="row"
+                      style={{ marginTop: 6, justifyContent: 'space-between', gap: 6 }}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        className={`small ${cfg.enabled ? 'secondary' : 'success'}`}
+                        onClick={() => void onToggleConfigEnabled(cfg, !cfg.enabled)}
+                      >
+                        {cfg.enabled ? t('bundles.toggleOff') : t('bundles.toggleOn')}
+                      </button>
+                      <button
+                        type="button"
+                        className="small secondary"
+                        disabled={!pkg}
+                        title={t('apps.restart')}
+                        onClick={() => void onRestartPackage(pkg)}
+                      >
+                        ↻ {t('apps.restart')}
+                      </button>
+                    </div>
                   </div>
-                </button>
-              ))
+                );
+              })
             )}
           </div>
         </div>
