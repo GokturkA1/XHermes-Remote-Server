@@ -83,6 +83,23 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
   const gutterRef = useRef<HTMLDivElement | null>(null);
   const highlightRef = useRef<HTMLPreElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const insertSnippet = (snippet: string) => {
+    const el = textareaRef.current;
+    if (!el) {
+      setCode((prev) => prev + (prev.endsWith('\n') ? '' : '\n') + snippet + '\n');
+      return;
+    }
+    const start = el.selectionStart ?? code.length;
+    const end = el.selectionEnd ?? code.length;
+    const next = code.slice(0, start) + snippet + code.slice(end);
+    setCode(next);
+    requestAnimationFrame(() => {
+      el.focus();
+      el.selectionStart = el.selectionEnd = start + snippet.length;
+    });
+  };
 
   useEffect(() => {
     setName(script.name);
@@ -166,6 +183,21 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
         </div>
       </div>
 
+      <div className="snippet-bar">
+        <button type="button" className="snippet-btn" onClick={() => insertSnippet(`console.log('[XHermes]', );`)}>
+          console.log
+        </button>
+        <button type="button" className="snippet-btn" onClick={() => insertSnippet(`__XHermes.callSymbol('lib.so', 'fn', 'i32', ['i32'], [1])`)}>
+          FFI callSymbol
+        </button>
+        <button type="button" className="snippet-btn" onClick={() => insertSnippet(`__XHermes.getBundleOptions('bundle.id')`)}>
+          getBundleOptions
+        </button>
+        <button type="button" className="snippet-btn" onClick={() => insertSnippet(`__XHermes.onEvent('topic', (payload) => {\n  console.log(payload);\n});`)}>
+          onEvent
+        </button>
+      </div>
+
       <div className="code-shell">
         <div ref={gutterRef} className="gutter" aria-hidden="true">
           {gutterText}
@@ -178,6 +210,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             dangerouslySetInnerHTML={{ __html: highlightedHtml }}
           />
           <textarea
+            ref={textareaRef}
             className="code-input"
             value={code}
             onChange={(e) => setCode(e.target.value)}
@@ -201,6 +234,13 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             spellCheck={false}
           />
         </div>
+      </div>
+
+      <div className="editor-statusbar">
+        <span>
+          {lineCount} {t('scripts.lines')} • {code.length} chars ({(code.length / 1024).toFixed(1)} KB)
+        </span>
+        <span>Hermes JavaScript • UTF-8 • Ctrl+S</span>
       </div>
     </div>
   );

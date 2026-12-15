@@ -29,7 +29,7 @@ type MainSelection =
   | { kind: 'welcome' }
   | { kind: 'script'; id: string }
   | { kind: 'bundle'; id: string }
-  | { kind: 'config'; id: string }
+  | { kind: 'config'; id: string | null }
   | { kind: 'lib'; lib: DynamicLibraryItem; readOnly?: boolean };
 
 function fileToBase64(file: File): Promise<string> {
@@ -260,9 +260,32 @@ export const App: React.FC = () => {
     return out;
   }, [selectedDeviceId]);
 
+  const handleTabChange = useCallback(
+    (tab: SidebarTab) => {
+      setActiveTab(tab);
+      if (status !== 'connected' || !selectedDeviceId) {
+        setSelection({ kind: 'welcome' });
+        return;
+      }
+      if (tab === 'configs') {
+        setSelection({ kind: 'config', id: configs[0]?.id ?? null });
+      } else if (tab === 'bundles') {
+        if (bundles[0]) setSelection({ kind: 'bundle', id: bundles[0].id });
+        else setSelection({ kind: 'welcome' });
+      } else if (tab === 'libs') {
+        if (libs[0]) setSelection({ kind: 'lib', lib: libs[0] });
+        else setSelection({ kind: 'welcome' });
+      } else if (tab === 'scripts') {
+        setSelection((cur) => (cur.kind === 'script' ? cur : { kind: 'welcome' }));
+      }
+    },
+    [status, selectedDeviceId, configs, bundles, libs],
+  );
+
   const selectedScript = selection.kind === 'script' ? scripts.find((s) => s.id === selection.id) : undefined;
   const selectedBundle = selection.kind === 'bundle' ? bundles.find((b) => b.id === selection.id) : undefined;
-  const selectedConfig = selection.kind === 'config' ? configs.find((c) => c.id === selection.id) : undefined;
+  const isAppsView = selection.kind === 'config';
+  const selectedConfig = isAppsView && selection.id ? (configs.find((c) => c.id === selection.id) ?? null) : null;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
@@ -302,7 +325,7 @@ export const App: React.FC = () => {
           onSelectDevice={setSelectedDeviceId}
           deviceStatus={deviceStatus}
           activeTab={activeTab}
-          onTabChange={setActiveTab}
+          onTabChange={handleTabChange}
           scripts={scripts}
           bundles={bundles}
           configs={configs}
@@ -469,6 +492,24 @@ export const App: React.FC = () => {
                     showToast(err instanceof Error ? err.message : String(err), 'err');
                   }
                 }}
+                onRestartTarget={async (packageName) => {
+                  if (!selectedDeviceId) return;
+                  try {
+                    await clientRef.current!.request('apps.restart', { deviceId: selectedDeviceId, packageName });
+                    showToast(`Restarted ${packageName}`);
+                  } catch (err: unknown) {
+                    showToast(err instanceof Error ? err.message : String(err), 'err');
+                  }
+                }}
+                onForceStopTarget={async (packageName) => {
+                  if (!selectedDeviceId) return;
+                  try {
+                    await clientRef.current!.request('apps.forceStop', { deviceId: selectedDeviceId, packageName });
+                    showToast(`Force-stopped ${packageName}`);
+                  } catch (err: unknown) {
+                    showToast(err instanceof Error ? err.message : String(err), 'err');
+                  }
+                }}
                 onDelete={async (id) => {
                   if (!selectedDeviceId) return;
                   try {
@@ -495,7 +536,7 @@ export const App: React.FC = () => {
                   })
                 }
               />
-            ) : selectedConfig ? (
+            ) : isAppsView ? (
               <AppsManagerView
                 t={t}
                 config={selectedConfig}
@@ -503,6 +544,11 @@ export const App: React.FC = () => {
                 libs={libs}
                 installedApps={installedApps}
                 hookedPackages={hookedPackages}
+                onRefreshApps={async () => {
+                  if (!selectedDeviceId) return;
+                  const res = await clientRef.current!.request('apps.list', { deviceId: selectedDeviceId });
+                  setInstalledApps(res.apps ?? []);
+                }}
                 onSaveConfig={async (cfg) => {
                   if (!selectedDeviceId) return;
                   try {
@@ -570,12 +616,30 @@ export const App: React.FC = () => {
                 }}
               />
             ) : (
-              <div style={{ flex: 1, display: 'grid', placeItems: 'center', padding: 32, textAlign: 'center' }}>
-                <div>
-                  <img src="/favicon.svg" alt="XHermes" style={{ width: 64, height: 64, borderRadius: 16, marginBottom: 14 }} />
-                  <h2 style={{ margin: '0 0 8px' }}>{t('welcome.title')}</h2>
-                  <p style={{ margin: 0, color: 'var(--muted)', maxWidth: 420 }}>{t('welcome.desc')}</p>
-                </div>
+              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 32, textAlign: 'center' }}>
+                <img src="/favicon.svg" alt="XHermes" style={{ width: 68, height: 68, borderRadius: 18, marginBottom: 14, boxShadow: '0 8px 28px rgba(0,0,0,0.45)' }} />
+                <h2 style={{ margin: '0 0 8px', fontSize: 21 }}>{t('welcome.title')}</h2>
+                <p style={{ margin: 0, color: 'var(--muted)', maxWidth: 460, fontSize: 13 }}>{t('welcome.desc')}</p>
+                {status === 'connected' && selectedDeviceId && (
+                  <div className="welcome-grid">
+                    <button type="button" className="stat-card" onClick={() => handleTabChange('scripts')}>
+                      <span className="stat-num">{scripts.length}</span>
+                      <span className="stat-label">{t('sidebar.tab.scripts')}</span>
+                    </button>
+                    <button type="button" className="stat-card" onClick={() => handleTabChange('bundles')}>
+                      <span className="stat-num">{bundles.length}</span>
+                      <span className="stat-label">{t('sidebar.tab.bundles')}</span>
+                    </button>
+                    <button type="button" className="stat-card" onClick={() => handleTabChange('configs')}>
+                      <span className="stat-num">{configs.length}</span>
+                      <span className="stat-label">{t('sidebar.tab.apps')}</span>
+                    </button>
+                    <button type="button" className="stat-card" onClick={() => handleTabChange('libs')}>
+                      <span className="stat-num">{libs.length}</span>
+                      <span className="stat-label">{t('sidebar.tab.libs')}</span>
+                    </button>
+                  </div>
+                )}
               </div>
             )}
             </ErrorBoundary>
