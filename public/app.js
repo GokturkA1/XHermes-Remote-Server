@@ -411,7 +411,10 @@
     const prev = replPkgSelect.value;
     const pkgs = Array.from(
       new Set([
+        ...hookedPackages,
+        ...bundles.filter((b) => b.enabled).map((b) => b.targetPackage),
         ...configs.filter((c) => c.enabled).map((c) => c.targetPackage),
+        ...bundles.map((b) => b.targetPackage),
         ...configs.map((c) => c.targetPackage),
       ].filter(Boolean)),
     );
@@ -640,14 +643,14 @@
       const lines = logEntries.length
         ? logEntries.map((l) => `[${l.timestamp}] [${String(l.level).toUpperCase()}] [${l.tag}] ${l.message}`).join('\n')
         : logBox.innerText;
-      if (!lines.trim()) return toast('Dışa aktarılacak log yok.', 'warn');
+      if (!lines.trim()) return toast(t('msg.noLogsToExport'), 'warn');
       const blob = new Blob([lines], { type: 'text/plain;charset=utf-8' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = `xhermes-logs-${Date.now()}.log`;
       a.click();
       URL.revokeObjectURL(a.href);
-      toast('Loglar indirildi', 'ok');
+      toast(t('msg.logsDownloaded'), 'ok');
     };
   }
 
@@ -655,13 +658,13 @@
     if (!selectedDeviceId || !pkg) return;
     try {
       const res = await sendRpc('apps.restart', { deviceId: selectedDeviceId, packageName: pkg });
-      log(`Uygulama yeniden başlatıldı: ${pkg}${res?.usedRoot ? ' (root)' : ''}`, 'ok');
-      toast(`Yeniden başlatıldı: ${pkg}`, 'ok');
+      const method = res?.usedRoot ? 'root' : 'shizuku/ipc';
+      const msg = t('msg.restartSent', { pkg, method });
+      log(msg, 'ok');
+      toast(msg, 'ok');
     } catch (err) {
-      const msg = err.message.includes('Method not found')
-        ? 'Uzaktan yeniden başlatma için cihazda XHermes Android v1.4.0+ kurulu olmalıdır.'
-        : err.message;
-      log(`Yeniden başlatma hatası (${pkg}): ${msg}`, 'err');
+      const msg = t('msg.restartErr', { err: err.message });
+      log(msg, 'err');
       toast(msg, 'err', 4500);
     }
   }
@@ -1253,20 +1256,30 @@
       };
       el.querySelector('[data-act="toggle"]').onclick = async (e) => {
         e.stopPropagation();
-        await sendRpc('libs.upsert', { deviceId: selectedDeviceId, lib: { ...l, enabled: !l.enabled } });
-        await selectDevice(selectedDeviceId, true);
+        try {
+          await sendRpc('libs.upsert', { deviceId: selectedDeviceId, lib: { ...l, enabled: !l.enabled } });
+          await selectDevice(selectedDeviceId, true);
+        } catch (err) {
+          log(`${t('common.error')}: ${err.message}`, 'err');
+          toast(err.message, 'err', 4500);
+        }
       };
       el.querySelector('[data-act="delete"]').onclick = async (e) => {
         e.stopPropagation();
         if (!confirm(t('lib.deleteConfirm', { name: l.name }))) return;
-        await sendRpc('libs.delete', { deviceId: selectedDeviceId, id: l.id });
-        if (selectedLibId === l.id) {
-          selectedLibId = null;
-          switchMainView('welcome');
+        try {
+          await sendRpc('libs.delete', { deviceId: selectedDeviceId, id: l.id });
+          if (selectedLibId === l.id) {
+            selectedLibId = null;
+            switchMainView('welcome');
+          }
+          log(t('msg.libDeleted', { name: l.name }), 'warn');
+          toast(t('msg.libDeleted', { name: l.name }), 'info');
+          await selectDevice(selectedDeviceId, true);
+        } catch (err) {
+          log(`${t('common.error')}: ${err.message}`, 'err');
+          toast(err.message, 'err', 4500);
         }
-        log(t('msg.libDeleted', { name: l.name }), 'warn');
-        toast(t('msg.libDeleted', { name: l.name }), 'info');
-        await selectDevice(selectedDeviceId, true);
       };
       libList.appendChild(el);
     });
@@ -1313,21 +1326,31 @@
       };
       el.querySelector('[data-act="toggle"]').onclick = async (e) => {
         e.stopPropagation();
-        await sendRpc('bundles.toggle', { deviceId: selectedDeviceId, id: b.id, enabled: !b.enabled });
-        log(t('msg.bundleToggled', { name: b.name, state: !b.enabled ? t('common.onShort') : t('common.offShort') }), 'ok');
-        await selectDevice(selectedDeviceId, true);
+        try {
+          await sendRpc('bundles.toggle', { deviceId: selectedDeviceId, id: b.id, enabled: !b.enabled });
+          log(t('msg.bundleToggled', { name: b.name, state: !b.enabled ? t('common.onShort') : t('common.offShort') }), 'ok');
+          await selectDevice(selectedDeviceId, true);
+        } catch (err) {
+          log(`${t('common.error')}: ${err.message}`, 'err');
+          toast(err.message, 'err', 4500);
+        }
       };
       el.querySelector('[data-act="delete"]').onclick = async (e) => {
         e.stopPropagation();
         if (!confirm(t('bundle.removeConfirm', { name: b.name }))) return;
-        await sendRpc('bundles.delete', { deviceId: selectedDeviceId, id: b.id });
-        if (selectedBundleId === b.id) {
-          selectedBundleId = null;
-          switchMainView('welcome');
+        try {
+          await sendRpc('bundles.delete', { deviceId: selectedDeviceId, id: b.id });
+          if (selectedBundleId === b.id) {
+            selectedBundleId = null;
+            switchMainView('welcome');
+          }
+          log(t('msg.bundleRemoved', { name: b.name }), 'warn');
+          toast(t('msg.bundleRemoved', { name: b.name }), 'info');
+          await selectDevice(selectedDeviceId, true);
+        } catch (err) {
+          log(`${t('common.error')}: ${err.message}`, 'err');
+          toast(err.message, 'err', 4500);
         }
-        log(t('msg.bundleRemoved', { name: b.name }), 'warn');
-        toast(t('msg.bundleRemoved', { name: b.name }), 'info');
-        await selectDevice(selectedDeviceId, true);
       };
       bundleList.appendChild(el);
     });
@@ -1483,31 +1506,41 @@
         });
         try {
           await sendRpc('bundles.setOptions', { deviceId: selectedDeviceId, id: b.id, optionValues: nextValues });
-          toast('Modül ayarları kaydedildi', 'ok');
+          toast(t('msg.bundleOptsSaved'), 'ok');
           await selectDevice(selectedDeviceId, true);
         } catch (err) {
-          toast(`Ayarlar kaydedilemedi: ${err.message}`, 'err', 4500);
+          toast(t('msg.bundleOptsErr', { err: err.message }), 'err', 4500);
         }
       };
     }
 
     $('bdToggleBtn').onclick = async () => {
-      await sendRpc('bundles.toggle', { deviceId: selectedDeviceId, id: b.id, enabled: !b.enabled });
-      toast(`Modül ${!b.enabled ? 'etkinleştirildi' : 'devre dışı bırakıldı'}`, 'ok');
-      await selectDevice(selectedDeviceId, true);
+      try {
+        await sendRpc('bundles.toggle', { deviceId: selectedDeviceId, id: b.id, enabled: !b.enabled });
+        toast(t('msg.bundleToggled', { name: b.name, state: !b.enabled ? t('common.onShort') : t('common.offShort') }), 'ok');
+        await selectDevice(selectedDeviceId, true);
+      } catch (err) {
+        log(`${t('common.error')}: ${err.message}`, 'err');
+        toast(err.message, 'err', 4500);
+      }
     };
     $('bdDeleteBtn').onclick = async () => {
-      if (!confirm(`'${b.name}' modülü kaldırılsın mı?`)) return;
-      await sendRpc('bundles.delete', { deviceId: selectedDeviceId, id: b.id });
-      selectedBundleId = null;
-      switchMainView('welcome');
-      toast(`Modül kaldırıldı: ${b.name}`, 'info');
-      await selectDevice(selectedDeviceId, true);
+      if (!confirm(t('bundle.removeConfirm', { name: b.name }))) return;
+      try {
+        await sendRpc('bundles.delete', { deviceId: selectedDeviceId, id: b.id });
+        selectedBundleId = null;
+        switchMainView('welcome');
+        toast(t('msg.bundleRemoved', { name: b.name }), 'info');
+        await selectDevice(selectedDeviceId, true);
+      } catch (err) {
+        log(`${t('common.error')}: ${err.message}`, 'err');
+        toast(err.message, 'err', 4500);
+      }
     };
     const cpPre = $('bdCopyPre');
-    if (cpPre) cpPre.onclick = async () => { await navigator.clipboard.writeText(b.preScript); toast('Pre-Script kopyalandı', 'ok'); };
+    if (cpPre) cpPre.onclick = async () => { await navigator.clipboard.writeText(b.preScript); toast(t('msg.preCopied'), 'ok'); };
     const cpPost = $('bdCopyPost');
-    if (cpPost) cpPost.onclick = async () => { await navigator.clipboard.writeText(b.postScript); toast('Post-Script kopyalandı', 'ok'); };
+    if (cpPost) cpPost.onclick = async () => { await navigator.clipboard.writeText(b.postScript); toast(t('msg.postCopied'), 'ok'); };
   }
 
   async function openLibDetail(lib) {
@@ -1551,16 +1584,26 @@
     `;
 
     $('ldToggleBtn').onclick = async () => {
-      await sendRpc('libs.upsert', { deviceId: selectedDeviceId, lib: { ...lib, enabled: !lib.enabled } });
-      await selectDevice(selectedDeviceId, true);
+      try {
+        await sendRpc('libs.upsert', { deviceId: selectedDeviceId, lib: { ...lib, enabled: !lib.enabled } });
+        await selectDevice(selectedDeviceId, true);
+      } catch (err) {
+        log(`${t('common.error')}: ${err.message}`, 'err');
+        toast(err.message, 'err', 4500);
+      }
     };
     $('ldDeleteBtn').onclick = async () => {
-      if (!confirm(`'${lib.name}' silinsin mi?`)) return;
-      await sendRpc('libs.delete', { deviceId: selectedDeviceId, id: lib.id });
-      selectedLibId = null;
-      switchMainView('welcome');
-      toast(`Silindi: ${lib.name}`, 'info');
-      await selectDevice(selectedDeviceId, true);
+      if (!confirm(t('lib.deleteConfirm', { name: lib.name }))) return;
+      try {
+        await sendRpc('libs.delete', { deviceId: selectedDeviceId, id: lib.id });
+        selectedLibId = null;
+        switchMainView('welcome');
+        toast(t('msg.libDeleted', { name: lib.name }), 'info');
+        await selectDevice(selectedDeviceId, true);
+      } catch (err) {
+        log(`${t('common.error')}: ${err.message}`, 'err');
+        toast(err.message, 'err', 4500);
+      }
     };
 
     try {
@@ -1596,12 +1639,9 @@
       $('ldSymSearch').addEventListener('input', renderSyms);
       renderSyms();
     } catch (e) {
-      $('ldSymCount').textContent = 'Hata';
+      $('ldSymCount').textContent = t('common.error');
       $('ldSymCount').className = 'pill err';
-      const hint = String(e.message || '').includes('Method not found')
-        ? 'Bu özellik için cihazda XHermes Android v1.3.6+ kurulu olmalıdır.'
-        : e.message;
-      $('ldSymBody').innerHTML = `<div class="empty-state" style="color:var(--error)">${escHtml(hint)}</div>`;
+      $('ldSymBody').innerHTML = `<div class="empty-state" style="color:var(--error)">${escHtml(e.message)}</div>`;
     }
   }
 
@@ -1613,7 +1653,7 @@
     renderConfigs();
 
     if (selectedDeviceId && installedApps.length === 0) {
-      appsManagerContainer.innerHTML = '<div class="empty-state">Cihazdaki yüklü uygulamalar alınıyor…</div>';
+      appsManagerContainer.innerHTML = `<div class="empty-state">${escHtml(t('apps.loading'))}</div>`;
       try {
         const [appsRes, hookedRes] = await Promise.all([
           sendRpc('apps.list', { deviceId: selectedDeviceId }).catch(() => ({ apps: [] })),
@@ -1820,7 +1860,7 @@
     $('amRefreshAppsBtn').onclick = async () => {
       installedApps = [];
       await openAppsManager(selectedConfigId);
-      toast('Uygulama listesi yenilendi', 'ok', 1800);
+      toast(t('msg.appsRefreshed'), 'ok', 1800);
     };
     $('amRnFilterBtn').onclick = () => {
       appsRnOnly = !appsRnOnly;
@@ -1852,10 +1892,15 @@
           webViewUrl: '',
           hollowProcess: false,
         };
-        await sendRpc('configs.upsert', { deviceId: selectedDeviceId, config: newCfg });
-        selectedConfigId = newCfg.id;
-        toast(`Eklendi: ${pkg}`, 'ok');
-        await selectDevice(selectedDeviceId, true);
+        try {
+          await sendRpc('configs.upsert', { deviceId: selectedDeviceId, config: newCfg });
+          selectedConfigId = newCfg.id;
+          toast(t('msg.cfgAdded', { pkg }), 'ok');
+          await selectDevice(selectedDeviceId, true);
+        } catch (err) {
+          log(`${t('common.error')}: ${err.message}`, 'err');
+          toast(err.message, 'err', 4500);
+        }
       };
     });
 
@@ -1863,8 +1908,13 @@
       btn.onclick = async () => {
         const cfg = configs.find((c) => c.id === btn.dataset.appToggle);
         if (!cfg) return;
-        await sendRpc('configs.toggle', { deviceId: selectedDeviceId, id: cfg.id, field: 'enabled', value: !cfg.enabled });
-        await selectDevice(selectedDeviceId, true);
+        try {
+          await sendRpc('configs.toggle', { deviceId: selectedDeviceId, id: cfg.id, field: 'enabled', value: !cfg.enabled });
+          await selectDevice(selectedDeviceId, true);
+        } catch (err) {
+          log(`${t('common.error')}: ${err.message}`, 'err');
+          toast(err.message, 'err', 4500);
+        }
       };
     });
 
@@ -1885,45 +1935,75 @@
       const restartBtn = $('amRestartCfgBtn');
       if (restartBtn) restartBtn.onclick = () => restartTargetPackage(activeCfg.targetPackage);
       $('amDeleteCfgBtn').onclick = async () => {
-        if (!confirm(`'${activeCfg.targetPackage}' kaldırılsın mı?`)) return;
-        await sendRpc('configs.delete', { deviceId: selectedDeviceId, id: activeCfg.id });
-        selectedConfigId = null;
-        toast(`Kaldırıldı: ${activeCfg.targetPackage}`, 'info');
-        await selectDevice(selectedDeviceId, true);
+        if (!confirm(t('apps.removeConfirm', { pkg: activeCfg.targetPackage }))) return;
+        try {
+          await sendRpc('configs.delete', { deviceId: selectedDeviceId, id: activeCfg.id });
+          selectedConfigId = null;
+          toast(t('msg.cfgRemoved', { pkg: activeCfg.targetPackage }), 'info');
+          await selectDevice(selectedDeviceId, true);
+        } catch (err) {
+          log(`${t('common.error')}: ${err.message}`, 'err');
+          toast(err.message, 'err', 4500);
+        }
       };
       appsManagerContainer.querySelectorAll('[data-cfg-toggle]').forEach((btn) => {
         btn.onclick = async () => {
           const field = btn.dataset.cfgToggle;
-          await sendRpc('configs.toggle', { deviceId: selectedDeviceId, id: activeCfg.id, field, value: !activeCfg[field] });
-          await selectDevice(selectedDeviceId, true);
+          try {
+            await sendRpc('configs.toggle', { deviceId: selectedDeviceId, id: activeCfg.id, field, value: !activeCfg[field] });
+            await selectDevice(selectedDeviceId, true);
+          } catch (err) {
+            log(`${t('common.error')}: ${err.message}`, 'err');
+            toast(err.message, 'err', 4500);
+          }
         };
       });
       const saveUrlBtn = $('amSaveWebViewUrlBtn');
       if (saveUrlBtn) {
         saveUrlBtn.onclick = async () => {
           const url = $('amWebViewUrlInput').value.trim();
-          await sendRpc('configs.upsert', { deviceId: selectedDeviceId, config: { ...activeCfg, webViewUrl: url } });
-          toast('WebView URL kaydedildi', 'ok');
-          await selectDevice(selectedDeviceId, true);
+          try {
+            await sendRpc('configs.upsert', { deviceId: selectedDeviceId, config: { ...activeCfg, webViewUrl: url } });
+            toast(t('msg.webViewUrlSaved'), 'ok');
+            await selectDevice(selectedDeviceId, true);
+          } catch (err) {
+            log(`${t('common.error')}: ${err.message}`, 'err');
+            toast(err.message, 'err', 4500);
+          }
         };
       }
       $('amPreSelect').onchange = async (e) => {
-        await sendRpc('configs.upsert', { deviceId: selectedDeviceId, config: { ...activeCfg, preScriptId: e.target.value || null } });
-        toast('Pre-Script güncellendi', 'ok');
-        await selectDevice(selectedDeviceId, true);
+        try {
+          await sendRpc('configs.upsert', { deviceId: selectedDeviceId, config: { ...activeCfg, preScriptId: e.target.value || null } });
+          toast(t('msg.preUpdated'), 'ok');
+          await selectDevice(selectedDeviceId, true);
+        } catch (err) {
+          log(`${t('common.error')}: ${err.message}`, 'err');
+          toast(err.message, 'err', 4500);
+        }
       };
       $('amPostSelect').onchange = async (e) => {
-        await sendRpc('configs.upsert', { deviceId: selectedDeviceId, config: { ...activeCfg, postScriptId: e.target.value || null } });
-        toast('Post-Script güncellendi', 'ok');
-        await selectDevice(selectedDeviceId, true);
+        try {
+          await sendRpc('configs.upsert', { deviceId: selectedDeviceId, config: { ...activeCfg, postScriptId: e.target.value || null } });
+          toast(t('msg.postUpdated'), 'ok');
+          await selectDevice(selectedDeviceId, true);
+        } catch (err) {
+          log(`${t('common.error')}: ${err.message}`, 'err');
+          toast(err.message, 'err', 4500);
+        }
       };
       appsManagerContainer.querySelectorAll('[data-cfg-lib]').forEach((chip) => {
         chip.onclick = async () => {
           const libId = chip.dataset.cfgLib;
           const cur = activeCfg.dynamicLibraryIds || [];
           const next = cur.includes(libId) ? cur.filter((x) => x !== libId) : [...cur, libId];
-          await sendRpc('configs.upsert', { deviceId: selectedDeviceId, config: { ...activeCfg, dynamicLibraryIds: next } });
-          await selectDevice(selectedDeviceId, true);
+          try {
+            await sendRpc('configs.upsert', { deviceId: selectedDeviceId, config: { ...activeCfg, dynamicLibraryIds: next } });
+            await selectDevice(selectedDeviceId, true);
+          } catch (err) {
+            log(`${t('common.error')}: ${err.message}`, 'err');
+            toast(err.message, 'err', 4500);
+          }
         };
       });
 
@@ -1938,12 +2018,17 @@
           scriptCode: "console.log('[XHermes] Frida Gadget script active');",
           loadStage: 'early',
         }, activeCfg.fridaGadget || {});
-        await sendRpc('configs.upsert', {
-          deviceId: selectedDeviceId,
-          config: { ...activeCfg, fridaGadget: { ...curFg, ...patch } },
-        });
-        toast('Frida Gadget ayarı güncellendi', 'ok');
-        await selectDevice(selectedDeviceId, true);
+        try {
+          await sendRpc('configs.upsert', {
+            deviceId: selectedDeviceId,
+            config: { ...activeCfg, fridaGadget: { ...curFg, ...patch } },
+          });
+          toast(t('msg.fridaUpdated'), 'ok');
+          await selectDevice(selectedDeviceId, true);
+        } catch (err) {
+          log(`${t('common.error')}: ${err.message}`, 'err');
+          toast(err.message, 'err', 4500);
+        }
       };
       const fgToggle = $('amFgToggleBtn');
       if (fgToggle) {
@@ -2075,8 +2160,8 @@
   addPkgBtn.onclick = async () => {
     if (!selectedDeviceId) return;
     const pkg = newPkgInput.value.trim();
-    if (!pkg || !pkg.includes('.')) return toast('Geçerli bir paket adı girin (örn: com.example.app)', 'warn');
-    if (pkg.toLowerCase() === 'android') return toast("'android' sistem paketi eklenemez!", 'err');
+    if (!pkg || !pkg.includes('.')) return toast(t('msg.invalidPkg'), 'warn');
+    if (pkg.toLowerCase() === 'android') return toast(t('msg.cannotAddAndroid'), 'err');
     const newCfg = {
       id: `cfg-web-${Math.random().toString(36).slice(2, 9)}`,
       targetPackage: pkg,
@@ -2094,11 +2179,12 @@
     try {
       await sendRpc('configs.upsert', { deviceId: selectedDeviceId, config: newCfg });
       newPkgInput.value = '';
-      log(`Hedef uygulama eklendi: ${pkg}`, 'ok');
-      toast(`Eklendi: ${pkg}`, 'ok');
+      log(t('msg.cfgAdded', { pkg }), 'ok');
+      toast(t('msg.cfgAdded', { pkg }), 'ok');
       await selectDevice(selectedDeviceId, true);
     } catch (e) {
-      toast(e.message, 'err');
+      log(`${t('common.error')}: ${e.message}`, 'err');
+      toast(e.message, 'err', 4500);
     }
   };
   newPkgInput.addEventListener('keydown', (e) => {
@@ -2108,45 +2194,48 @@
   installBundleBtn.onclick = async () => {
     const file = droppedBundleFile || bundleFileInput.files?.[0];
     if (!selectedDeviceId || !file) {
-      return toast('Önce bir .zip veya .xhermes paket dosyası seçin.', 'warn');
+      return toast(t('msg.selectBundleFile'), 'warn');
     }
     const hdr = await readFileHeader(file, 4);
     if (hdr.length < 4 || hdr[0] !== 0x50 || hdr[1] !== 0x4b) {
-      return toast('Geçersiz paket: Dosya geçerli bir ZIP (.zip / .xhermes) arşivi değil.', 'err');
+      return toast(t('msg.onlyBundle'), 'err');
     }
     try {
       installBundleBtn.disabled = true;
-      installBundleBtn.textContent = 'Kuruluyor…';
+      installBundleBtn.textContent = t('bundles.installing');
       const base64Data = await fileToBase64(file);
       const res = await sendRpc('bundles.install', { deviceId: selectedDeviceId, base64Data });
-      log(`Modül kuruldu: ${res.bundle?.name || file.name} (${res.bundle?.targetPackage || ''})`, 'ok');
-      toast(`Modül kuruldu: ${res.bundle?.name || file.name}`, 'ok');
+      const msg = t('msg.bundleInstalled', { name: res.bundle?.name || file.name, version: res.bundle?.version || '1.0' });
+      log(msg, 'ok');
+      toast(msg, 'ok');
       droppedBundleFile = null;
       bundleFileInput.value = '';
-      bundleFileLabel.textContent = '.xhermes veya .zip paketi (manifest.json)';
+      bundleFileLabel.textContent = t('bundles.dropTitle');
       await selectDevice(selectedDeviceId, true);
     } catch (e) {
-      log(`Modül kurulum hatası: ${e.message}`, 'err');
-      toast(`Kurulum hatası: ${e.message}`, 'err', 5500);
+      log(`${t('common.error')}: ${e.message}`, 'err');
+      toast(e.message, 'err', 5500);
     } finally {
       installBundleBtn.disabled = !selectedDeviceId;
-      installBundleBtn.textContent = 'Cihaza Kur (.xhermes / .zip)';
+      installBundleBtn.textContent = t('bundles.install');
     }
   };
 
   async function saveCurrentScript() {
-    if (!selectedDeviceId || !selectedScript) return;
+    if (!selectedDeviceId || !selectedScript) return false;
     try {
       saveScriptBtn.disabled = true;
       const updated = { ...selectedScript, code: codeInput.value };
       await sendRpc('scripts.upsert', { deviceId: selectedDeviceId, script: updated });
       selectedScript = updated;
       setDirty(false);
-      log(`Kaydedildi: ${updated.name}`, 'ok');
-      toast(`Kaydedildi: ${updated.name}`, 'ok');
+      log(t('msg.saved', { name: updated.name }), 'ok');
+      toast(t('msg.saved', { name: updated.name }), 'ok');
+      return true;
     } catch (e) {
-      log(`Kaydetme hatası: ${e.message}`, 'err');
-      toast(e.message, 'err');
+      log(t('msg.saveErr', { err: e.message }), 'err');
+      toast(e.message, 'err', 4500);
+      return false;
     } finally {
       saveScriptBtn.disabled = !selectedScript;
     }
@@ -2155,8 +2244,8 @@
 
   if (saveRestartBtn) {
     saveRestartBtn.onclick = async () => {
-      await saveCurrentScript();
-      if (!selectedScript) return;
+      const ok = await saveCurrentScript();
+      if (!ok || !selectedScript) return;
       const targetCfg =
         configs.find(
           (c) =>
@@ -2164,7 +2253,7 @@
             (c.preScriptId === selectedScript.id || c.postScriptId === selectedScript.id),
         ) || configs.find((c) => c.enabled);
       if (!targetCfg) {
-        return toast('Kaydedildi, ancak yeniden başlatılacak aktif hedef uygulama yok.', 'warn');
+        return toast(t('msg.savedNoRestartTarget'), 'warn');
       }
       await restartTargetPackage(targetCfg.targetPackage);
     };
@@ -2172,28 +2261,35 @@
 
   deleteScriptBtn.onclick = async () => {
     if (!selectedDeviceId || !selectedScript || selectedScript.id.startsWith('default-')) return;
-    if (!confirm(`'${selectedScript.name}' kalıcı olarak silinsin mi?`)) return;
-    await sendRpc('scripts.delete', { deviceId: selectedDeviceId, id: selectedScript.id });
-    log(`Betik silindi: ${selectedScript.name}`, 'warn');
-    toast(`Betik silindi: ${selectedScript.name}`, 'info');
-    selectedScript = null;
-    editorTitle.textContent = 'Betik Seçilmedi';
-    editorTypePill.style.display = 'none';
-    codeInput.value = '';
-    codeInput.disabled = true;
-    saveScriptBtn.disabled = true;
-    copyCodeBtn.disabled = true;
-    downloadCodeBtn.disabled = true;
-    deleteScriptBtn.style.display = 'none';
-    setDirty(false);
-    syncEditorVisuals();
-    await selectDevice(selectedDeviceId, true);
+    if (!confirm(t('editor.deleteConfirm', { name: selectedScript.name }))) return;
+    try {
+      await sendRpc('scripts.delete', { deviceId: selectedDeviceId, id: selectedScript.id });
+      log(t('msg.scriptDeleted', { name: selectedScript.name }), 'warn');
+      toast(t('msg.scriptDeleted', { name: selectedScript.name }), 'info');
+      selectedScript = null;
+      editorTitle.textContent = t('editor.selectScript');
+      editorTypePill.style.display = 'none';
+      codeInput.value = '';
+      codeInput.disabled = true;
+      saveScriptBtn.disabled = true;
+      if (saveRestartBtn) saveRestartBtn.disabled = true;
+      copyCodeBtn.disabled = true;
+      downloadCodeBtn.disabled = true;
+      deleteScriptBtn.style.display = 'none';
+      setDirty(false);
+      syncEditorVisuals();
+      switchMainView('welcome');
+      await selectDevice(selectedDeviceId, true);
+    } catch (e) {
+      log(`${t('common.error')}: ${e.message}`, 'err');
+      toast(e.message, 'err', 4500);
+    }
   };
 
   createScriptBtn.onclick = async () => {
     if (!selectedDeviceId) return;
     const name = newScriptNameInput.value.trim();
-    if (!name) return toast('Script adı girin.', 'warn');
+    if (!name) return toast(t('msg.enterScriptName'), 'warn');
     const type = newScriptTypeSelect.value;
     const newSc = {
       id: `script-web-${Math.random().toString(36).slice(2, 9)}`,
@@ -2201,12 +2297,17 @@
       type,
       code: `// ${name} (${type})\nconsole.log("[XHermes] ${name} loaded");\n`,
     };
-    await sendRpc('scripts.upsert', { deviceId: selectedDeviceId, script: newSc });
-    newScriptNameInput.value = '';
-    log(`Yeni betik oluşturuldu: ${name}`, 'ok');
-    toast(`Oluşturuldu: ${name}`, 'ok');
-    await selectDevice(selectedDeviceId, true);
-    openScript(newSc);
+    try {
+      await sendRpc('scripts.upsert', { deviceId: selectedDeviceId, script: newSc });
+      newScriptNameInput.value = '';
+      log(t('msg.scriptCreated', { name }), 'ok');
+      toast(t('msg.scriptCreated', { name }), 'ok');
+      await selectDevice(selectedDeviceId, true);
+      openScript(newSc);
+    } catch (e) {
+      log(`${t('common.error')}: ${e.message}`, 'err');
+      toast(e.message, 'err', 4500);
+    }
   };
   newScriptNameInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !createScriptBtn.disabled) createScriptBtn.click();
@@ -2214,15 +2315,15 @@
 
   uploadSoBtn.onclick = async () => {
     const file = droppedSoFile || soFileInput.files?.[0];
-    if (!selectedDeviceId || !file) return toast('Önce bir .so dosyası seçin.', 'warn');
+    if (!selectedDeviceId || !file) return toast(t('msg.selectSoFile'), 'warn');
     const hdr = await readFileHeader(file, 4);
     if (hdr.length < 4 || hdr[0] !== 0x7f || hdr[1] !== 0x45 || hdr[2] !== 0x4c || hdr[3] !== 0x46) {
-      return toast('Geçersiz kütüphane: Seçilen dosya geçerli bir ELF (.so) dosyası değil.', 'err');
+      return toast(t('msg.onlySo'), 'err');
     }
     const displayName = soNameInput.value.trim() || file.name;
     try {
       uploadSoBtn.disabled = true;
-      uploadSoBtn.textContent = 'Yükleniyor…';
+      uploadSoBtn.textContent = t('libs.uploading');
       const base64Data = await fileToBase64(file);
       await sendRpc('libs.upload', {
         deviceId: selectedDeviceId,
@@ -2237,20 +2338,20 @@
         },
         base64Data,
       });
-      log(`.so yüklendi: ${displayName} (${formatSize(file.size)})`, 'ok');
-      toast(`.so yüklendi: ${displayName}`, 'ok');
+      log(t('msg.libUploaded', { name: `${displayName} (${formatSize(file.size)})` }), 'ok');
+      toast(t('msg.libUploaded', { name: displayName }), 'ok');
       soNameInput.value = '';
       soExportInput.value = '';
       droppedSoFile = null;
       soFileInput.value = '';
-      soFileLabel.textContent = 'ELF shared library (.so)';
+      soFileLabel.textContent = t('libs.dropTitle');
       await selectDevice(selectedDeviceId, true);
     } catch (e) {
-      log(`.so yükleme hatası: ${e.message}`, 'err');
-      toast(`Yükleme hatası: ${e.message}`, 'err');
+      log(`${t('common.error')}: ${e.message}`, 'err');
+      toast(e.message, 'err', 4500);
     } finally {
       uploadSoBtn.disabled = !selectedDeviceId;
-      uploadSoBtn.textContent = '.so Cihaza Yükle';
+      uploadSoBtn.textContent = t('libs.upload');
     }
   };
 

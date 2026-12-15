@@ -284,6 +284,14 @@
       'msg.postUpdated': 'Post-Script güncellendi',
       'msg.preCopied': 'Pre-Script kopyalandı',
       'msg.postCopied': 'Post-Script kopyalandı',
+      'msg.noLogsToExport': 'Dışa aktarılacak log yok.',
+      'msg.logsDownloaded': 'Loglar indirildi',
+      'msg.invalidPkg': 'Geçerli bir paket adı girin (örn: com.example.app)',
+      'msg.cannotAddAndroid': "'android' sistem paketi eklenemez!",
+      'msg.enterScriptName': 'Lütfen betik adı girin.',
+      'msg.savedNoRestartTarget': 'Kaydedildi, ancak yeniden başlatılacak aktif hedef uygulama yok.',
+      'bundles.installing': 'Kuruluyor…',
+      'libs.uploading': 'Yükleniyor…',
     },
     en: {
       // Topbar
@@ -567,6 +575,14 @@
       'msg.postUpdated': 'Post-Script updated',
       'msg.preCopied': 'Pre-Script copied',
       'msg.postCopied': 'Post-Script copied',
+      'msg.noLogsToExport': 'No logs to export.',
+      'msg.logsDownloaded': 'Logs downloaded',
+      'msg.invalidPkg': 'Enter a valid package name (e.g., com.example.app)',
+      'msg.cannotAddAndroid': "System package 'android' cannot be added!",
+      'msg.enterScriptName': 'Please enter a script name.',
+      'msg.savedNoRestartTarget': 'Saved, but no active target app found to restart.',
+      'bundles.installing': 'Installing…',
+      'libs.uploading': 'Uploading…',
     },
   };
 
