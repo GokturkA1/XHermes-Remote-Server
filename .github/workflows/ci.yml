@@ -32,7 +32,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build TypeScript
+      - name: Typecheck Web Studio
+        run: npm run typecheck:web
+
+      - name: Build Server & React Web Studio
         run: npm run build
 
       - name: Run unit & integration tests
