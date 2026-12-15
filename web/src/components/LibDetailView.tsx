@@ -29,7 +29,7 @@ export const LibDetailView: React.FC<LibDetailViewProps> = ({
 
     loadSymbols(lib.fileName)
       .then((list) => {
-        if (!cancelled) setSymbols(list);
+        if (!cancelled) setSymbols(Array.isArray(list) ? list : []);
       })
       .catch((err: unknown) => {
         if (!cancelled) setError(err instanceof Error ? err.message : String(err));
@@ -43,8 +43,9 @@ export const LibDetailView: React.FC<LibDetailViewProps> = ({
     };
   }, [lib.fileName, loadSymbols]);
 
-  const filtered = symbols.filter(
-    (s) => !filter || s.name.toLowerCase().includes(filter.toLowerCase()),
+  const safeSymbols = Array.isArray(symbols) ? symbols : [];
+  const filtered = safeSymbols.filter(
+    (s) => !filter || String(s.name || '').toLowerCase().includes(filter.toLowerCase()),
   );
 
   return (
@@ -73,7 +74,7 @@ export const LibDetailView: React.FC<LibDetailViewProps> = ({
             type="search"
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
-            placeholder="Filter symbols..."
+            placeholder={t('libs.filterSymbols')}
             style={{ width: 240 }}
           />
         </div>

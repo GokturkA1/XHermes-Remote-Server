@@ -16,6 +16,7 @@ import type {
 import { AppsManagerView } from './components/AppsManagerView';
 import { BundleDetailView } from './components/BundleDetailView';
 import { ConsoleItem, ConsolePanel, formatLogEntryText } from './components/ConsolePanel';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { LibDetailView } from './components/LibDetailView';
 import { ScriptEditor } from './components/ScriptEditor';
 import { SettingsModal } from './components/SettingsModal';
@@ -164,7 +165,9 @@ export const App: React.FC = () => {
       setDeviceAbi(lb.deviceAbi ?? '');
       setBundles(bn.bundles ?? []);
       setHookedPackages(
-        (hk.hooked ?? []).map((item) => (typeof item === 'string' ? item : item.packageName)),
+        ((hk as any).hooked ?? (hk as any).packages ?? [])
+          .map((item: any) => (typeof item === 'string' ? item : item?.packageName))
+          .filter(Boolean),
       );
       client
         .request('apps.list', { deviceId })
@@ -213,7 +216,7 @@ export const App: React.FC = () => {
         // ignore
       }
       await clientRef.current!.connect(token.trim());
-      pushConsole('Connected to XHermes Remote Server', 'sys', 'ok');
+      pushConsole(t('scripts.connectedMsg'), 'sys', 'ok');
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : String(err), 'err');
     }
@@ -226,17 +229,35 @@ export const App: React.FC = () => {
 
   const replPackages = useMemo(() => {
     const set = new Set<string>();
-    hookedPackages.forEach((p) => set.add(p));
-    configs.forEach((c) => set.add(c.packageName));
-    bundles.filter((b) => b.enabled).forEach((b) => set.add(b.targetPackage));
+    hookedPackages.forEach((p) => { if (p && p.trim()) set.add(p.trim()); });
+    configs.forEach((c) => {
+      const p = String((c as any).targetPackage || c.packageName || '').trim();
+      if (p) set.add(p);
+    });
+    bundles.filter((b) => b.enabled).forEach((b) => {
+      if (b.targetPackage && b.targetPackage.trim()) set.add(b.targetPackage.trim());
+    });
     return Array.from(set);
   }, [hookedPackages, configs, bundles]);
 
   const loadSymbols = useCallback(async (fileName: string): Promise<ElfSymbolItem[]> => {
     if (!selectedDeviceId) return [];
-    const res = await clientRef.current!.request('libs.symbols', { deviceId: selectedDeviceId, fileName });
-    if (res.error) throw new Error(res.error);
-    return res.symbols ?? [];
+    const res: any = await clientRef.current!.request('libs.symbols', { deviceId: selectedDeviceId, fileName });
+    if (res?.error) throw new Error(res.error);
+    if (Array.isArray(res?.symbols)) return res.symbols;
+    // Android returns { functions: string[], objects: string[], other: string[], total: number }
+    const out: ElfSymbolItem[] = [];
+    const src = res?.symbols && typeof res.symbols === 'object' ? res.symbols : res;
+    if (Array.isArray(src?.functions)) {
+      for (const fn of src.functions) out.push({ name: String(fn), type: 'FUNC' });
+    }
+    if (Array.isArray(src?.objects)) {
+      for (const obj of src.objects) out.push({ name: String(obj), type: 'OBJECT' });
+    }
+    if (Array.isArray(src?.other)) {
+      for (const oth of src.other) out.push({ name: String(oth), type: 'OTHER' });
+    }
+    return out;
   }, [selectedDeviceId]);
 
   const selectedScript = selection.kind === 'script' ? scripts.find((s) => s.id === selection.id) : undefined;
@@ -326,7 +347,7 @@ export const App: React.FC = () => {
           onAddPackage={async (packageName) => {
             if (!selectedDeviceId) return;
             try {
-              const existing = configs.find((c) => c.packageName === packageName);
+              const existing = configs.find((c) => ((c as any).targetPackage || c.packageName) === packageName);
               if (existing) {
                 setSelection({ kind: 'config', id: existing.id });
                 return;
@@ -334,7 +355,7 @@ export const App: React.FC = () => {
               const id = `cfg-${crypto.randomUUID().slice(0, 8)}`;
               await clientRef.current!.request('configs.upsert', {
                 deviceId: selectedDeviceId,
-                config: { id, packageName, enabled: true },
+                config: { id, targetPackage: packageName, packageName, enabled: true } as any,
               });
               await loadDeviceData(selectedDeviceId);
               setSelection({ kind: 'config', id });
@@ -371,6 +392,7 @@ export const App: React.FC = () => {
 
         <main style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, overflow: 'hidden' }}>
           <div style={{ flex: 1, display: 'flex', minHeight: 0, overflow: 'hidden' }}>
+            <ErrorBoundary>
             {selectedScript ? (
               <ScriptEditor
                 t={t}
@@ -556,6 +578,7 @@ export const App: React.FC = () => {
                 </div>
               </div>
             )}
+            </ErrorBoundary>
           </div>
 
           <ConsolePanel
@@ -662,7 +685,7 @@ export const App: React.FC = () => {
           className={`pill ${toast.kind === 'err' ? 'err' : 'ok'}`}
           style={{
             position: 'fixed',
-            bottom: 18,
+            top: 68,
             right: 18,
             zIndex: 200,
             padding: '8px 14px',

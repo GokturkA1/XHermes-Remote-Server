@@ -22,7 +22,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 }) => {
   const [nextToken, setNextToken] = useState('');
   const [busy, setBusy] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const backupInputRef = useRef<HTMLInputElement | null>(null);
+
+  const copyText = async (key: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey((c) => (c === key ? null : c)), 1600);
+    } catch {
+      // ignore
+    }
+  };
 
   const pairUri = useMemo(() => {
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -83,15 +94,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <div className="panel-card form-stack">
-          <strong style={{ fontSize: 13 }}>{t('settings.qrTitle')}</strong>
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <strong style={{ fontSize: 13 }}>{t('settings.qrTitle')}</strong>
+            {token && (
+              <button type="button" className="secondary small" onClick={() => copyText('pair', pairUri)}>
+                {copiedKey === 'pair' ? t('settings.copied') : t('settings.copy')}
+              </button>
+            )}
+          </div>
           {qrSvg ? (
             <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
-              <div
-                style={{ width: 160, height: 160, background: '#fff', padding: 6, borderRadius: 10 }}
-                dangerouslySetInnerHTML={{ __html: qrSvg }}
-              />
-              <code style={{ flex: 1, fontSize: 11, wordBreak: 'break-all', color: 'var(--muted)' }}>
-                {pairUri}
+              <div className="qr-box" dangerouslySetInnerHTML={{ __html: qrSvg }} />
+              <code style={{ flex: 1, minWidth: 200, fontSize: 11, wordBreak: 'break-all', color: 'var(--muted)' }}>
+                {pairUri.replace(encodeURIComponent(token), '••••••••')}
               </code>
             </div>
           ) : (
@@ -156,7 +171,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <div className="panel-card form-stack">
-          <strong style={{ fontSize: 13 }}>{t('settings.mcpTitle')}</strong>
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <strong style={{ fontSize: 13 }}>{t('settings.mcpTitle')}</strong>
+            <button type="button" className="secondary small" onClick={() => copyText('mcp', mcpSnippet)}>
+              {copiedKey === 'mcp' ? t('settings.copied') : t('settings.copy')}
+            </button>
+          </div>
           <pre
             style={{
               margin: 0,
@@ -168,7 +188,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               overflow: 'auto',
             }}
           >
-            {mcpSnippet}
+            {token ? mcpSnippet.replace(token, '••••••••') : mcpSnippet}
           </pre>
         </div>
       </div>

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import type { InstalledBundle } from '../../../src/protocol/types';
+import type { BundleOptionDef, InstalledBundle } from '../../../src/protocol/types';
 
 interface BundleDetailViewProps {
   t: (key: string) => string;
@@ -23,6 +23,15 @@ export const BundleDetailView: React.FC<BundleDetailViewProps> = ({
   useEffect(() => {
     setOptionValues(bundle.optionValues ?? {});
   }, [bundle.id, bundle.optionValues]);
+
+  // Android sends `optionsSchema`, manifest uses `options`
+  const options: BundleOptionDef[] = Array.isArray((bundle as any).optionsSchema)
+    ? (bundle as any).optionsSchema
+    : Array.isArray(bundle.options)
+      ? bundle.options
+      : [];
+
+  const libraries: Array<Record<string, any>> = Array.isArray(bundle.libraries) ? bundle.libraries : [];
 
   return (
     <div style={{ flex: 1, overflow: 'auto', padding: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -52,10 +61,10 @@ export const BundleDetailView: React.FC<BundleDetailViewProps> = ({
         </div>
       </div>
 
-      {bundle.options && bundle.options.length > 0 && (
+      {options.length > 0 && (
         <div className="panel-card form-stack">
           <h3 style={{ margin: 0, fontSize: 14 }}>{t('bundles.options')}</h3>
-          {bundle.options.map((opt) => {
+          {options.map((opt) => {
             const val = optionValues[opt.key] ?? opt.default ?? '';
             return (
               <label key={opt.key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
@@ -69,7 +78,7 @@ export const BundleDetailView: React.FC<BundleDetailViewProps> = ({
                     checked={Boolean(val)}
                     onChange={(e) => setOptionValues((prev) => ({ ...prev, [opt.key]: e.target.checked }))}
                   />
-                ) : opt.type === 'select' && opt.choices ? (
+                ) : opt.type === 'select' && Array.isArray(opt.choices) ? (
                   <select
                     value={String(val)}
                     onChange={(e) => setOptionValues((prev) => ({ ...prev, [opt.key]: e.target.value }))}
@@ -104,23 +113,27 @@ export const BundleDetailView: React.FC<BundleDetailViewProps> = ({
         </div>
       )}
 
-      {bundle.libraries && bundle.libraries.length > 0 && (
+      {libraries.length > 0 && (
         <div className="panel-card form-stack">
           <h3 style={{ margin: 0, fontSize: 14 }}>{t('bundles.libs')}</h3>
-          {bundle.libraries.map((lib, idx) => {
-            const storedFile = `bundles/${bundle.id}/${lib.file.split('/').pop()}`;
+          {libraries.map((lib, idx) => {
+            const rawFile = String(lib.fileName || lib.file || lib.name || '');
+            const storedFile = rawFile.includes('/') ? rawFile : `bundles/${bundle.id}/${rawFile}`;
+            const displayName = String(lib.name || rawFile.split('/').pop() || `lib-${idx}.so`);
             return (
-              <div key={idx} className="row" style={{ justifyContent: 'space-between' }}>
+              <div key={lib.id || `${storedFile}-${idx}`} className="row" style={{ justifyContent: 'space-between' }}>
                 <div>
-                  <div style={{ fontSize: 13, fontWeight: 600 }}>{lib.name || lib.file}</div>
+                  <div style={{ fontSize: 13, fontWeight: 600 }}>{displayName}</div>
                   <div style={{ fontSize: 11, color: 'var(--muted)' }}>
                     {lib.abi || 'any'} • {lib.loadStage || 'before_bundle'}
+                    {lib.sizeBytes ? ` • ${(Number(lib.sizeBytes) / 1024).toFixed(1)} KB` : ''}
                   </div>
                 </div>
                 <button
                   type="button"
                   className="secondary small"
-                  onClick={() => onInspectEmbeddedLib(storedFile, lib.name || lib.file)}
+                  disabled={!rawFile}
+                  onClick={() => onInspectEmbeddedLib(storedFile, displayName)}
                 >
                   ƒ Symbols
                 </button>

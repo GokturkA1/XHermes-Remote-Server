@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { PackageConfig, ScriptItem } from '../../../src/protocol/types';
 
 interface ScriptEditorProps {
@@ -10,6 +10,59 @@ interface ScriptEditorProps {
   onDelete: (id: string) => Promise<void>;
 }
 
+const JS_KEYWORDS = new Set([
+  'async', 'await', 'break', 'case', 'catch', 'class', 'const', 'continue',
+  'default', 'delete', 'do', 'else', 'export', 'extends', 'false', 'finally',
+  'for', 'function', 'if', 'import', 'in', 'instanceof', 'let', 'new', 'null',
+  'return', 'static', 'super', 'switch', 'this', 'throw', 'true', 'try',
+  'typeof', 'undefined', 'var', 'void', 'while', 'yield',
+]);
+
+const JS_BUILTINS = new Set([
+  'console', 'globalThis', '__XHermes', 'Object', 'Array', 'JSON', 'Promise',
+  'Map', 'Set', 'Error', 'Number', 'String', 'Boolean', 'Math', 'Date', 'Reflect', 'Proxy',
+]);
+
+function escapeHtml(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function highlightJs(source: string): string {
+  // For very large files (>80 KB), skip regex tokenizing to keep typing instant
+  if (source.length > 80_000) return escapeHtml(source) + '\n';
+  const tokenRe =
+    /(\/\/[^\n]*|\/\*[\s\S]*?\*\/|`(?:\\[\s\S]|[^`])*`|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|\b0x[0-9a-fA-F]+\b|\b\d+(?:\.\d+)?\b|\b[A-Za-z_$][A-Za-z0-9_$]*\b)/g;
+
+  let out = '';
+  let last = 0;
+  let m: RegExpExecArray | null;
+  while ((m = tokenRe.exec(source)) !== null) {
+    if (m.index > last) out += escapeHtml(source.slice(last, m.index));
+    const tok = m[0];
+    const esc = escapeHtml(tok);
+    if (tok.startsWith('//') || tok.startsWith('/*')) {
+      out += `<span class="tok-comment">${esc}</span>`;
+    } else if (tok.startsWith('"') || tok.startsWith("'") || tok.startsWith('`')) {
+      out += `<span class="tok-string">${esc}</span>`;
+    } else if (/^\d|^0x/i.test(tok)) {
+      out += `<span class="tok-number">${esc}</span>`;
+    } else if (JS_KEYWORDS.has(tok)) {
+      out += `<span class="tok-keyword">${esc}</span>`;
+    } else if (JS_BUILTINS.has(tok)) {
+      out += `<span class="tok-builtin">${esc}</span>`;
+    } else {
+      out += esc;
+    }
+    last = m.index + tok.length;
+  }
+  if (last < source.length) out += escapeHtml(source.slice(last));
+  return out + '\n';
+}
+
+function getPkgName(c: PackageConfig): string {
+  return String((c as any).targetPackage || c.packageName || '').trim();
+}
+
 export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   t,
   script,
@@ -19,23 +72,45 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   onDelete,
 }) => {
   const [name, setName] = useState(script.name);
-  const [code, setCode] = useState(script.code);
-  const [restartPkg, setRestartPkg] = useState(configs[0]?.packageName ?? '');
+  const [code, setCode] = useState(script.code ?? '');
   const [saving, setSaving] = useState(false);
+
+  const packageNames = useMemo(
+    () => Array.from(new Set(configs.map(getPkgName).filter(Boolean))),
+    [configs],
+  );
+  const [restartPkg, setRestartPkg] = useState(packageNames[0] ?? '');
+
+  const gutterRef = useRef<HTMLDivElement | null>(null);
+  const highlightRef = useRef<HTMLPreElement | null>(null);
 
   useEffect(() => {
     setName(script.name);
-    setCode(script.code);
+    setCode(script.code ?? '');
   }, [script.id, script.name, script.code]);
 
   useEffect(() => {
-    if (!restartPkg && configs.length > 0) {
-      setRestartPkg(configs[0].packageName);
+    if ((!restartPkg || !packageNames.includes(restartPkg)) && packageNames.length > 0) {
+      setRestartPkg(packageNames[0]);
     }
-  }, [configs, restartPkg]);
+  }, [packageNames, restartPkg]);
 
-  const dirty = name !== script.name || code !== script.code;
-  const lineCount = code.split('\n').length;
+  const dirty = name !== script.name || code !== (script.code ?? '');
+  const lineCount = useMemo(() => code.split('\n').length, [code]);
+  const gutterText = useMemo(
+    () => Array.from({ length: lineCount }, (_, i) => String(i + 1)).join('\n'),
+    [lineCount],
+  );
+  const highlightedHtml = useMemo(() => highlightJs(code), [code]);
+
+  const syncScroll = (e: React.UIEvent<HTMLTextAreaElement>) => {
+    const el = e.currentTarget;
+    if (gutterRef.current) gutterRef.current.scrollTop = el.scrollTop;
+    if (highlightRef.current) {
+      highlightRef.current.scrollTop = el.scrollTop;
+      highlightRef.current.scrollLeft = el.scrollLeft;
+    }
+  };
 
   const handleSave = async () => {
     setSaving(true);
@@ -57,75 +132,76 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden' }}>
-      <div className="editor-toolbar" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 16px', borderBottom: '1px solid var(--border)', flexWrap: 'wrap' }}>
-        <span className={`pill ${script.type === 'pre' ? 'info' : 'ok'}`}>{script.type.toUpperCase()}</span>
-        <input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          style={{ width: 220 }}
-        />
-        <span className="pill">{lineCount} lines</span>
-        {dirty && <span className="pill warn">Unsaved</span>}
-        <div style={{ flex: 1 }} />
-        <button type="button" disabled={saving} onClick={handleSave}>
-          {t('scripts.save')}
-        </button>
-        {configs.length > 0 && (
-          <>
-            <select value={restartPkg} onChange={(e) => setRestartPkg(e.target.value)}>
-              {configs.map((c) => (
-                <option key={c.id} value={c.packageName}>
-                  {c.packageName}
-                </option>
-              ))}
-            </select>
-            <button type="button" className="secondary" disabled={saving || !restartPkg} onClick={handleSaveRestart}>
-              {t('scripts.saveRestart')}
-            </button>
-          </>
-        )}
-        <button type="button" className="danger" disabled={saving} onClick={() => onDelete(script.id)}>
-          {t('scripts.delete')}
-        </button>
+    <div className="editor-pane" style={{ flex: 1 }}>
+      <div className="editor-toolbar">
+        <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+          <span className={`pill ${script.type === 'pre' ? 'info' : 'ok'}`}>{script.type.toUpperCase()}</span>
+          <input value={name} onChange={(e) => setName(e.target.value)} style={{ width: 220 }} />
+          <span className="pill">
+            {lineCount} {t('scripts.lines')}
+          </span>
+          {dirty && <span className="pill warn">{t('scripts.unsaved')}</span>}
+        </div>
+        <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+          <button type="button" disabled={saving} onClick={handleSave}>
+            {t('scripts.save')}
+          </button>
+          {packageNames.length > 0 && (
+            <>
+              <select value={restartPkg} onChange={(e) => setRestartPkg(e.target.value)} style={{ minWidth: 160 }}>
+                {packageNames.map((pkg) => (
+                  <option key={pkg} value={pkg}>
+                    {pkg}
+                  </option>
+                ))}
+              </select>
+              <button type="button" className="secondary" disabled={saving || !restartPkg} onClick={handleSaveRestart}>
+                {t('scripts.saveRestart')}
+              </button>
+            </>
+          )}
+          <button type="button" className="danger" disabled={saving} onClick={() => onDelete(script.id)}>
+            {t('scripts.delete')}
+          </button>
+        </div>
       </div>
 
-      <textarea
-        value={code}
-        onChange={(e) => setCode(e.target.value)}
-        onKeyDown={(e) => {
-          if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
-            e.preventDefault();
-            void handleSave();
-          } else if (e.key === 'Tab') {
-            e.preventDefault();
-            const target = e.currentTarget;
-            const start = target.selectionStart;
-            const end = target.selectionEnd;
-            const next = code.slice(0, start) + '  ' + code.slice(end);
-            setCode(next);
-            requestAnimationFrame(() => {
-              target.selectionStart = target.selectionEnd = start + 2;
-            });
-          }
-        }}
-        spellCheck={false}
-        style={{
-          flex: 1,
-          width: '100%',
-          resize: 'none',
-          border: 'none',
-          outline: 'none',
-          background: 'var(--bg)',
-          color: 'var(--text)',
-          fontFamily: 'var(--mono)',
-          fontSize: 13,
-          lineHeight: 1.6,
-          padding: 16,
-          whiteSpace: 'pre',
-          overflow: 'auto',
-        }}
-      />
+      <div className="code-shell">
+        <div ref={gutterRef} className="gutter" aria-hidden="true">
+          {gutterText}
+        </div>
+        <div className="code-stage">
+          <pre
+            ref={highlightRef}
+            className="code-highlight"
+            aria-hidden="true"
+            dangerouslySetInnerHTML={{ __html: highlightedHtml }}
+          />
+          <textarea
+            className="code-input"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            onScroll={syncScroll}
+            onKeyDown={(e) => {
+              if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+                e.preventDefault();
+                void handleSave();
+              } else if (e.key === 'Tab') {
+                e.preventDefault();
+                const target = e.currentTarget;
+                const start = target.selectionStart;
+                const end = target.selectionEnd;
+                const next = code.slice(0, start) + '  ' + code.slice(end);
+                setCode(next);
+                requestAnimationFrame(() => {
+                  target.selectionStart = target.selectionEnd = start + 2;
+                });
+              }
+            }}
+            spellCheck={false}
+          />
+        </div>
+      </div>
     </div>
   );
 };

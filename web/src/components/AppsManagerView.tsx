@@ -29,6 +29,12 @@ const DEFAULT_FRIDA: FridaGadgetConfig = {
   onLoad: 'resume',
 };
 
+const getCfgPkg = (c: PackageConfig): string =>
+  String((c as any).targetPackage || c.packageName || '').trim();
+
+const getAppTitle = (a: InstalledAppInfo): string =>
+  String((a as any).label || a.appName || (a as any).name || a.packageName || '').trim();
+
 export const AppsManagerView: React.FC<AppsManagerViewProps> = ({
   t,
   config,
@@ -49,19 +55,20 @@ export const AppsManagerView: React.FC<AppsManagerViewProps> = ({
     setDraft(config);
   }, [config]);
 
+  const pkgName = getCfgPkg(draft);
   const preScripts = scripts.filter((s) => s.type === 'pre');
   const postScripts = scripts.filter((s) => s.type === 'post');
-  const isHooked = hookedPackages.includes(draft.packageName);
+  const isHooked = hookedPackages.includes(pkgName);
   const frida: FridaGadgetConfig = { ...DEFAULT_FRIDA, ...(draft.fridaGadget ?? {}) };
 
   const filteredInstalled = installedApps
     .filter(
       (a) =>
         !appSearch ||
-        a.packageName.toLowerCase().includes(appSearch.toLowerCase()) ||
-        a.appName.toLowerCase().includes(appSearch.toLowerCase()),
+        String(a.packageName || '').toLowerCase().includes(appSearch.toLowerCase()) ||
+        getAppTitle(a).toLowerCase().includes(appSearch.toLowerCase()),
     )
-    .slice(0, 40);
+    .slice(0, 50);
 
   const toggleDynLib = (libId: string) => {
     const current = new Set(draft.dynamicLibraryIds ?? []);
@@ -75,19 +82,19 @@ export const AppsManagerView: React.FC<AppsManagerViewProps> = ({
       <div className="panel-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <div>
           <h2 style={{ margin: 0, fontSize: 18 }}>
-            {draft.packageName}{' '}
+            {pkgName || draft.id}{' '}
             {isHooked && <span className="pill ok">{t('apps.hooked')}</span>}
           </h2>
           <div style={{ color: 'var(--muted)', fontSize: 12, marginTop: 4 }}>{t('apps.manageTitle')}</div>
         </div>
         <div className="row" style={{ gap: 8 }}>
-          <button type="button" onClick={() => onSaveConfig(draft)}>
+          <button type="button" onClick={() => onSaveConfig({ ...draft, packageName: pkgName, targetPackage: pkgName } as PackageConfig)}>
             {t('apps.save')}
           </button>
-          <button type="button" className="secondary" onClick={() => onRestartApp(draft.packageName)}>
+          <button type="button" className="secondary" disabled={!pkgName} onClick={() => onRestartApp(pkgName)}>
             ↻ {t('apps.restart')}
           </button>
-          <button type="button" className="secondary" onClick={() => onForceStopApp(draft.packageName)}>
+          <button type="button" className="secondary" disabled={!pkgName} onClick={() => onForceStopApp(pkgName)}>
             ⏹ {t('apps.forceStop')}
           </button>
           <button type="button" className="danger" onClick={() => onDeleteConfig(draft.id)}>
@@ -250,22 +257,18 @@ export const AppsManagerView: React.FC<AppsManagerViewProps> = ({
               style={{ width: 220 }}
             />
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 8, maxHeight: 220, overflow: 'auto' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 8, maxHeight: 260, overflow: 'auto', paddingRight: 4 }}>
             {filteredInstalled.map((app) => (
-              <div
-                key={app.packageName}
-                className="item-card"
-                style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}
-              >
-                <div style={{ minWidth: 0 }}>
-                  <div className="item-title" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {app.appName} {app.isReactNative ? '⚛' : ''}
+              <div key={app.packageName} className="installed-app-row">
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ fontSize: 12.5, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {getAppTitle(app)} {app.isReactNative ? '⚛' : ''}
                   </div>
-                  <div className="item-sub" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  <div style={{ fontSize: 11, color: 'var(--muted)', fontFamily: 'var(--mono)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {app.packageName}
                   </div>
                 </div>
-                <button type="button" className="small secondary" onClick={() => onAddPackage(app.packageName)}>
+                <button type="button" className="small secondary" style={{ flexShrink: 0 }} onClick={() => onAddPackage(app.packageName)}>
                   +
                 </button>
               </div>

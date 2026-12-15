@@ -78,11 +78,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const hasDevice = connected && Boolean(selectedDeviceId);
 
+  const getCfgPkg = (c: PackageConfig) => String((c as any).targetPackage || c.packageName || c.id || '');
   const filteredScripts = scripts.filter(
     (s) => !scriptSearch || s.name.toLowerCase().includes(scriptSearch.toLowerCase()),
   );
   const filteredConfigs = configs.filter(
-    (c) => !configSearch || c.packageName.toLowerCase().includes(configSearch.toLowerCase()),
+    (c) => !configSearch || getCfgPkg(c).toLowerCase().includes(configSearch.toLowerCase()),
   );
 
   return (
@@ -316,7 +317,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   onClick={() => onSelectConfig(cfg)}
                   style={{ textAlign: 'left', width: '100%' }}
                 >
-                  <div className="item-title">{cfg.packageName}</div>
+                  <div className="item-title">{getCfgPkg(cfg)}</div>
                   <div className="item-sub">
                     <span className={`pill ${cfg.enabled ? 'ok' : ''}`}>
                       {cfg.enabled ? t('bundles.toggleOn') : t('bundles.toggleOff')}
