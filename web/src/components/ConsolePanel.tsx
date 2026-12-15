@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import type { LogEntry } from '../../../src/protocol/types';
+import type { DeviceSummary, LogEntry } from '../../../src/protocol/types';
 
 export type LogCategory = 'all' | 'xhermes' | 'ffi' | 'rn' | 'vector' | 'repl' | 'sys';
 
@@ -9,6 +9,7 @@ export interface ConsoleItem {
   level?: string;
   tag?: string;
   category?: LogCategory;
+  deviceId?: string;
   text: string;
   ts: string;
 }
@@ -17,6 +18,8 @@ interface ConsolePanelProps {
   t: (key: string) => string;
   connected: boolean;
   hasDevice: boolean;
+  devices: DeviceSummary[];
+  selectedDeviceId: string | null;
   streaming: boolean;
   entries: ConsoleItem[];
   replPackages: string[];
@@ -42,6 +45,8 @@ export const ConsolePanel: React.FC<ConsolePanelProps> = ({
   t,
   connected,
   hasDevice,
+  devices,
+  selectedDeviceId,
   streaming,
   entries,
   replPackages,
@@ -50,20 +55,32 @@ export const ConsolePanel: React.FC<ConsolePanelProps> = ({
   onClear,
   onEvalRepl,
 }) => {
-  const [height, setHeight] = useState(230);
+  const [height, setHeight] = useState(235);
   const [filter, setFilter] = useState('');
   const [activeCat, setActiveCat] = useState<LogCategory>('all');
+  const [logDeviceFilter, setLogDeviceFilter] = useState<string>('all');
   const [replPkg, setReplPkg] = useState('');
   const [replCode, setReplCode] = useState('');
   const [running, setRunning] = useState(false);
   const dragStartY = useRef<number | null>(null);
-  const dragStartH = useRef<number>(230);
+  const dragStartH = useRef<number>(235);
 
   const effectivePkg = replPkg && replPackages.includes(replPkg) ? replPkg : (replPackages[0] ?? '');
 
+  const deviceNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const d of devices) map.set(d.deviceId, d.deviceName || d.deviceId);
+    return map;
+  }, [devices]);
+
+  const deviceFilteredEntries = useMemo(() => {
+    if (logDeviceFilter === 'all') return entries;
+    return entries.filter((e) => !e.deviceId || e.deviceId === logDeviceFilter);
+  }, [entries, logDeviceFilter]);
+
   const categoryCounts = useMemo(() => {
     const counts: Record<LogCategory, number> = {
-      all: entries.length,
+      all: deviceFilteredEntries.length,
       xhermes: 0,
       ffi: 0,
       rn: 0,
@@ -71,21 +88,21 @@ export const ConsolePanel: React.FC<ConsolePanelProps> = ({
       repl: 0,
       sys: 0,
     };
-    for (const e of entries) {
+    for (const e of deviceFilteredEntries) {
       const cat = detectLogCategory(e);
       if (cat !== 'all') counts[cat]++;
     }
     return counts;
-  }, [entries]);
+  }, [deviceFilteredEntries]);
 
   const visibleEntries = useMemo(() => {
     const q = filter.trim().toLowerCase();
-    return entries.filter((e) => {
+    return deviceFilteredEntries.filter((e) => {
       if (activeCat !== 'all' && detectLogCategory(e) !== activeCat) return false;
       if (!q) return true;
       return e.text.toLowerCase().includes(q) || (e.tag ?? '').toLowerCase().includes(q);
     });
-  }, [entries, activeCat, filter]);
+  }, [deviceFilteredEntries, activeCat, filter]);
 
   const startResize = (e: React.MouseEvent) => {
     dragStartY.current = e.clientY;
@@ -146,8 +163,8 @@ export const ConsolePanel: React.FC<ConsolePanelProps> = ({
       }}
     >
       <div
+        className="console-resize-handle"
         onMouseDown={startResize}
-        style={{ height: 5, cursor: 'ns-resize', background: 'transparent' }}
         title="Resize console"
       />
       <div
@@ -172,6 +189,21 @@ export const ConsolePanel: React.FC<ConsolePanelProps> = ({
             ▶ {t('console.startLogs')}
           </button>
         )}
+
+        <select
+          value={logDeviceFilter}
+          onChange={(e) => setLogDeviceFilter(e.target.value)}
+          style={{ padding: '4px 8px', fontSize: 11.5, maxWidth: 175 }}
+          title={t('sidebar.devices')}
+        >
+          <option value="all">{t('console.allDevices')}</option>
+          {devices.map((d) => (
+            <option key={d.deviceId} value={d.deviceId}>
+              {d.deviceName}
+              {d.deviceId === selectedDeviceId ? ' ★' : ''}
+            </option>
+          ))}
+        </select>
 
         <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
           {catDefs.map((c) => {
@@ -217,16 +249,13 @@ export const ConsolePanel: React.FC<ConsolePanelProps> = ({
         }}
       >
         {visibleEntries.map((item) => (
-          <div
-            key={item.id}
-            style={{
-              color: levelColor(item),
-              whiteSpace: 'pre-wrap',
-              wordBreak: 'break-word',
-              marginBottom: 2,
-            }}
-          >
+          <div key={item.id} className="console-row" style={{ color: levelColor(item) }}>
             <span style={{ color: 'var(--dim)' }}>[{item.ts}]</span>{' '}
+            {item.deviceId && devices.length > 1 && (
+              <span style={{ color: 'var(--primary)', opacity: 0.9 }}>
+                [{deviceNameMap.get(item.deviceId) ?? item.deviceId}]{' '}
+              </span>
+            )}
             {item.tag && <span style={{ color: 'var(--accent-cyan)' }}>[{item.tag}] </span>}
             {item.text}
           </div>

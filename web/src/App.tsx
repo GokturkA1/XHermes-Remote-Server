@@ -97,13 +97,16 @@ export const App: React.FC = () => {
   const selectedDeviceRef = useRef<string | null>(null);
   selectedDeviceRef.current = selectedDeviceId;
 
-  const pushConsole = useCallback((text: string, kind: ConsoleItem['kind'] = 'sys', level?: string, tag?: string) => {
-    const ts = new Date().toLocaleTimeString();
-    setConsoleEntries((prev) => {
-      const next = [...prev, { id: ++logIdRef.current, kind, level, tag, text, ts }];
-      return next.length > 800 ? next.slice(next.length - 800) : next;
-    });
-  }, []);
+  const pushConsole = useCallback(
+    (text: string, kind: ConsoleItem['kind'] = 'sys', level?: string, tag?: string, deviceId?: string) => {
+      const ts = new Date().toLocaleTimeString();
+      setConsoleEntries((prev) => {
+        const next = [...prev, { id: ++logIdRef.current, kind, level, tag, deviceId, text, ts }];
+        return next.length > 800 ? next.slice(next.length - 800) : next;
+      });
+    },
+    [],
+  );
 
   const showToast = useCallback((text: string, kind: 'ok' | 'err' = 'ok') => {
     setToast({ text, kind });
@@ -128,7 +131,7 @@ export const App: React.FC = () => {
       onEvent: (event, payload) => {
         if (event === 'logs.entry') {
           const entry = payload as LogEntry;
-          pushConsole(formatLogEntryText(entry), 'log', entry.level, entry.tag);
+          pushConsole(formatLogEntryText(entry), 'log', entry.level, entry.tag, entry.deviceId);
         } else if (
           event === 'scripts.changed' ||
           event === 'configs.changed' ||
@@ -690,6 +693,8 @@ export const App: React.FC = () => {
             t={t}
             connected={status === 'connected'}
             hasDevice={status === 'connected' && Boolean(selectedDeviceId)}
+            devices={devices}
+            selectedDeviceId={selectedDeviceId}
             streaming={streaming}
             entries={consoleEntries}
             replPackages={replPackages}
@@ -716,7 +721,7 @@ export const App: React.FC = () => {
             onClear={() => setConsoleEntries([])}
             onEvalRepl={async (packageName, code) => {
               if (!selectedDeviceId) return;
-              pushConsole(`[REPL > ${packageName}] ${code}`, 'repl-in');
+              pushConsole(`[REPL > ${packageName}] ${code}`, 'repl-in', undefined, undefined, selectedDeviceId);
               try {
                 const res = await clientRef.current!.request('repl.eval', {
                   deviceId: selectedDeviceId,
@@ -734,9 +739,17 @@ export const App: React.FC = () => {
                   `[REPL <= ${packageName}${res.durationMs ? ` (${res.durationMs}ms)` : ''}] ${formatted}`,
                   'repl-out',
                   res.error ? 'err' : 'ok',
+                  undefined,
+                  selectedDeviceId,
                 );
               } catch (err: unknown) {
-                pushConsole(`[REPL ERR] ${err instanceof Error ? err.message : String(err)}`, 'sys', 'err');
+                pushConsole(
+                  `[REPL ERR] ${err instanceof Error ? err.message : String(err)}`,
+                  'sys',
+                  'err',
+                  undefined,
+                  selectedDeviceId,
+                );
               }
             }}
           />
