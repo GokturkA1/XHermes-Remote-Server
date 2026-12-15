@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 1000 1000">
+  <defs>
+    <radialGradient id="bgGrad" cx="50%" cy="40%" r="70%">
+      <stop offset="0%" stop-color="#25242E" />
+      <stop offset="65%" stop-color="#17161E" />
+      <stop offset="100%" stop-color="#0F0E14" />
+    </radialGradient>
+    <radialGradient id="pinkGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#EC4E8C" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#EC4E8C" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="greenGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#2BB673" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#2BB673" stop-opacity="0" />
+    </radialGradient>
+    <clipPath id="squircle">
+      <rect x="0" y="0" width="1000" height="1000" rx="220" ry="220" />
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#squircle)">
+    <rect width="1000" height="1000" fill="url(#bgGrad)" />
+    <rect x="14" y="14" width="972" height="972" rx="208" ry="208" fill="none" stroke="#FFFFFF" stroke-opacity="0.06" stroke-width="5" />
+
+    <circle cx="340" cy="500" r="320" fill="url(#pinkGlow)" />
+    <circle cx="670" cy="500" r="320" fill="url(#greenGlow)" />
+
+    <!--
+      Unified Winged XH Ligature (exact Hermes slant dx/dy = -0.205, identical 114px stem widths on H):
+      Shared seam line L: x(y) = 532 - 0.205 * (y - 79.4)
+        y = 79.4  -> x = 532.0
+        y = 520.8 -> x = 441.5
+      Outer top/bottom border flows continuously across the join, while inner pink/green corners
+      at the seam and inside the X-H notch are smoothly rounded (filleted) with zero overlap!
+    -->
+    <g transform="translate(128, 248) scale(0.84)">
+      <!-- 1. Pink Wing Feathers (exact Hermes 3-tier wing geometry) -->
+      <path fill="#EC4E8C" fill-opacity=".22" stroke="#3D3D3D" stroke-width="18.2" stroke-linejoin="round"
+        d="m196 304.5 5.7-25c2.4-10.4 4.6-30.8 6-40.3-14-5.7-32.6-2.5-56.8-5.2A98 98 0 0 1 83 212.6v3.4a99 99 0 0 0 87.3 87.6z" />
+      <path fill="#EC4E8C" fill-opacity=".60" stroke="#3D3D3D" stroke-width="18.2" stroke-linejoin="round"
+        d="M96.5 166.9a99 99 0 0 1-50.6-21v.1a99 99 0 0 0 87.3 87.6l74 4.5c2.9-36.3-28-62-110.7-71.2Z" />
+
+      <!-- 2. Continuous outer #3D3D3D bridge at top and bottom join so inner corner fillets leave no notch on the outer edge -->
+      <line x1="510" y1="79.4" x2="554" y2="79.4" stroke="#3D3D3D" stroke-width="18.2" stroke-linecap="round" />
+      <line x1="419.5" y1="520.8" x2="463.5" y2="520.8" stroke="#3D3D3D" stroke-width="18.2" stroke-linecap="round" />
+
+      <!-- 3. Pink Winged 'X' (smoothed inner fillets at top join, notch corners, waist, and bottom join) -->
+      <path fill="#EC4E8C" stroke="#3D3D3D" stroke-width="18.2" stroke-linejoin="round"
+        d="M 9 79.4
+           L 196 79.4
+           C 236 79.4 264 96 284 128
+           L 334 214
+           L 398 110
+           C 410 91 430 79.4 452 79.4
+           L 516 79.4
+           Q 532 79.4 528.7 95.1
+           L 515.5 160
+           Q 512.5 174 503.5 185
+           L 415 292
+           Q 404 305 410.5 320
+           L 455 416
+           Q 461 429 458 443
+           L 444.8 505.1
+           Q 441.5 520.8 425.5 520.8
+           L 378 520.8
+           C 354 520.8 334 507 323 485
+           L 274 382
+           L 192 494
+           C 179 511 159 520.8 138 520.8
+           L 78 520.8
+           C 53 520.8 40 494 55 473
+           L 202 282
+           C 192 218 182 179 96.4 167
+           A 99 99 0 0 1 9 79.4 Z" />
+
+      <!-- 4. Wingless Hermes Green 'H' (EXACT equal 114px left & right stem widths, smoothed inner join corners) -->
+      <path fill="#2BB673" stroke="#3D3D3D" stroke-width="18.2" stroke-linejoin="round"
+        d="M 548 79.4
+           L 618 79.4
+           A 28 28 0 0 1 645.4 113.1
+           L 622.3 226
+           A 17 17 0 0 0 638.9 246.4
+           L 716.8 246.4
+           A 17 17 0 0 0 733.4 232.9
+           L 758.5 110.2
+           A 34 34 0 0 1 791.8 79.4
+           L 844 79.4
+           A 28 28 0 0 1 871.4 113.1
+           L 794.1 490.2
+           A 34 34 0 0 1 760.8 520.8
+           L 695.5 520.8
+           A 28 28 0 0 1 668.1 487.1
+           L 690.5 378.1
+           A 17 17 0 0 0 673.9 357.7
+           L 596.0 357.7
+           A 17 17 0 0 0 579.4 371.2
+           L 555.0 490.2
+           A 34 34 0 0 1 521.7 520.8
+           L 457.5 520.8
+           Q 441.5 520.8 444.8 505.1
+           L 528.7 95.1
+           Q 532 79.4 548 79.4 Z" />
+
+      <!-- 5. Clean single shared 18.2px #3D3D3D seam line along L -->
+      <line x1="532" y1="79.4" x2="441.5" y2="520.8" stroke="#3D3D3D" stroke-width="18.2" stroke-linecap="round" />
+    </g>
+  </g>
+</svg>

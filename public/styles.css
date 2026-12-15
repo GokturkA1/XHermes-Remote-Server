@@ -59,11 +59,11 @@ body {
 }
 .brand { display: flex; align-items: center; gap: 11px; }
 .brand-logo {
-  width: 34px; height: 34px; border-radius: 11px;
-  background: linear-gradient(135deg, #D0BCFF 0%, #8C6DF5 55%, #7CE0FF 100%);
-  color: #1A0E38; font-weight: 800; font-size: 14px; letter-spacing: -0.5px;
+  width: 36px; height: 36px; border-radius: 10px;
+  background: transparent;
+  overflow: hidden;
   display: grid; place-items: center;
-  box-shadow: 0 4px 14px rgba(140, 109, 245, 0.28);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
   flex-shrink: 0;
 }
 .brand h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: -0.2px; }
@@ -257,6 +257,14 @@ button.icon-only { padding: 5px 8px; border-radius: 8px; }
   flex-direction: column;
   gap: 2px;
   border: 1px solid transparent;
+  min-width: 0;
+  overflow: hidden;
+}
+.tab-btn > span:first-child {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .tab-btn:hover { background: rgba(255, 255, 255, 0.03); color: var(--text); }
 .tab-btn.active {

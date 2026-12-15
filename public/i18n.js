@@ -21,7 +21,7 @@
       'sidebar.waitingDevices': 'Bağlı Android cihaz bekleniyor…',
       'sidebar.tab.scripts': 'Betikler',
       'sidebar.tab.bundles': 'Modüller',
-      'sidebar.tab.apps': 'Uygulamalar',
+      'sidebar.tab.apps': 'Uyg.',
       'sidebar.tab.libs': '.so Libs',
 
       // Scripts tab
