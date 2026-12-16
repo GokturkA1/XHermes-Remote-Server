@@ -33,11 +33,39 @@ export function detectLogCategory(item: Pick<ConsoleItem, 'kind' | 'tag' | 'text
   if (item.category && item.category !== 'all') return item.category;
   if (item.kind === 'repl-in' || item.kind === 'repl-out') return 'repl';
   if (item.kind === 'sys') return 'sys';
-  const hay = `${item.tag ?? ''} ${item.text}`.toLowerCase();
-  if (hay.includes('xhermes-ffi') || hay.includes('/ffi') || hay.includes('libffi') || hay.includes('jsi')) return 'ffi';
-  if (hay.includes('reactnativejs') || hay.includes('hermes')) return 'rn';
-  if (hay.includes('vector') || hay.includes('lsposed') || hay.includes('xposed')) return 'vector';
-  if (hay.includes('xhermes')) return 'xhermes';
+
+  // Prefer the actual logcat tag; fall back to leading "[Tag]" prefix in raw text only if tag is absent.
+  let rawTag = (item.tag ?? '').trim();
+  if (!rawTag) {
+    const m = (item.text ?? '').match(/^\s*\[([^\]]+)\]/);
+    if (m) rawTag = m[1].trim();
+  }
+  const tag = rawTag.toLowerCase();
+
+  // Strict tag-based classification so message body keywords never hijack categories
+  if (tag === 'reactnativejs') return 'rn';
+  if (
+    tag === 'xhermes-ffi' ||
+    tag === 'xhermesffi' ||
+    tag.startsWith('xhermes-ffi/') ||
+    tag.startsWith('xhermesffi/')
+  ) {
+    return 'ffi';
+  }
+  if (tag === 'xhermes' || tag.startsWith('xhermes-') || tag.startsWith('xhermes/')) {
+    return 'xhermes';
+  }
+  if (
+    tag === 'vector' ||
+    tag.startsWith('vector') ||
+    tag === 'lsposed' ||
+    tag.startsWith('lsposed') ||
+    tag.startsWith('edxposed') ||
+    tag.startsWith('xposed')
+  ) {
+    return 'vector';
+  }
+
   return 'sys';
 }
 
@@ -132,9 +160,10 @@ export const ConsolePanel: React.FC<ConsolePanelProps> = ({
   };
 
   const levelColor = (item: ConsoleItem): string => {
-    if (item.level === 'E' || item.level === 'F' || item.level === 'err') return 'var(--error)';
-    if (item.level === 'W' || item.level === 'warn') return 'var(--warning)';
-    if (item.level === 'ok' || item.kind === 'repl-out') return 'var(--success)';
+    const lvl = (item.level ?? '').toLowerCase();
+    if (lvl === 'e' || lvl === 'f' || lvl === 'err' || lvl === 'error' || lvl === 'fatal') return 'var(--error)';
+    if (lvl === 'w' || lvl === 'warn' || lvl === 'warning') return 'var(--warning)';
+    if (lvl === 'ok' || item.kind === 'repl-out') return 'var(--success)';
     if (item.kind === 'repl-in') return 'var(--primary)';
     return 'var(--text)';
   };

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DICT, translate } from '../web/src/i18n/index';
 import { generateQrSvg } from '../web/src/services/qrGenerator';
+import { detectLogCategory } from '../web/src/components/ConsolePanel';
 
 test('Web Studio i18n dictionaries have full TR/EN key parity', () => {
   const trKeys = Object.keys(DICT.tr).sort();
@@ -17,4 +18,39 @@ test('Web Studio QR generator produces valid SVG for xhermes://pair URI', () => 
   assert.ok(svg.startsWith('<svg '));
   assert.ok(svg.includes('<rect '));
   assert.ok(svg.endsWith('</svg>'));
+});
+
+test('Console detectLogCategory classifies strictly by logcat tag without body leakage', () => {
+  assert.equal(
+    detectLogCategory({ kind: 'log', tag: 'ReactNativeJS', text: '[XHermes] JSI FFI Vector test' }),
+    'rn',
+  );
+  assert.equal(
+    detectLogCategory({ kind: 'log', tag: 'XHermes', text: 'Loaded Hermes prelude via Vector' }),
+    'xhermes',
+  );
+  assert.equal(
+    detectLogCategory({ kind: 'log', tag: 'XHermes-FFI', text: 'Installed JSI HostFunctions' }),
+    'ffi',
+  );
+  assert.equal(
+    detectLogCategory({ kind: 'log', tag: 'XHermesFFI', text: 'dlopen ok' }),
+    'ffi',
+  );
+  assert.equal(
+    detectLogCategory({ kind: 'log', tag: 'LSPosed-Bridge', text: 'Loading module XHermes' }),
+    'vector',
+  );
+  assert.equal(
+    detectLogCategory({ kind: 'log', tag: 'Vector', text: 'Hooked target' }),
+    'vector',
+  );
+  assert.equal(
+    detectLogCategory({ kind: 'repl-in', text: '__XHermes' }),
+    'repl',
+  );
+  assert.equal(
+    detectLogCategory({ kind: 'sys', text: 'Connected' }),
+    'sys',
+  );
 });
