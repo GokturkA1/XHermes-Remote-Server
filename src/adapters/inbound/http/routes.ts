@@ -1,9 +1,43 @@
+import os from 'node:os';
 import type { FastifyInstance } from 'fastify';
 import type { ConfigStore } from '../../../domain/ports';
 import { XHMP_PROTOCOL_VERSION, XHMP_SERVER_VERSION } from '../../../protocol';
 import type { ServerConfig } from '../../outbound/fileConfigStore';
 import { handleMcpJsonRpc, MCP_PROTOCOL_VERSION, MCP_TOOLS } from '../mcp/mcpHandler';
 import type { HubManager } from '../ws/xhmpHub';
+
+export interface NetworkInterfaceInfo {
+  name: string;
+  address: string;
+}
+
+function collectIpv4Interfaces(): NetworkInterfaceInfo[] {
+  const ifaces = os.networkInterfaces();
+  const seen = new Set<string>();
+  const results: NetworkInterfaceInfo[] = [];
+
+  for (const [name, entries] of Object.entries(ifaces)) {
+    if (!entries) continue;
+    for (const entry of entries) {
+      const fam = String(entry.family);
+      if ((fam === 'IPv4' || fam === '4') && !entry.internal && entry.address) {
+        if (seen.has(entry.address)) continue;
+        seen.add(entry.address);
+        results.push({ name, address: entry.address });
+      }
+    }
+  }
+
+  // Sort link-local (169.254.x.x) to the end, prioritize typical Wi-Fi / Ethernet LAN addresses
+  results.sort((a, b) => {
+    const aApipa = a.address.startsWith('169.254.') ? 1 : 0;
+    const bApipa = b.address.startsWith('169.254.') ? 1 : 0;
+    if (aApipa !== bApipa) return aApipa - bApipa;
+    return a.name.localeCompare(b.name);
+  });
+
+  return results;
+}
 
 function extractBearer(authHeader?: string): string {
   if (!authHeader) return '';
@@ -30,7 +64,9 @@ export function registerHttpRoutes(
     protocol: 'XHMP',
     protocolVersion: XHMP_PROTOCOL_VERSION,
     serverVersion: XHMP_SERVER_VERSION,
+    port: config.port,
     tlsEnabled: config.enableHttps,
+    networkInterfaces: collectIpv4Interfaces(),
     mcpEnabled: config.enableMcp,
     mcpProtocolVersion: MCP_PROTOCOL_VERSION,
     mcpToolsCount: config.enableMcp ? MCP_TOOLS.length : 0,

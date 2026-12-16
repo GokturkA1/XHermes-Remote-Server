@@ -59,11 +59,20 @@ export const App: React.FC = () => {
   const [lang, setLang] = useState<Lang>(detectInitialLang);
   const t = useCallback((key: string) => translate(lang, key), [lang]);
 
-  const [serverInfo, setServerInfo] = useState({
+  const [serverInfo, setServerInfo] = useState<{
+    tlsEnabled: boolean;
+    mcpEnabled: boolean;
+    mcpToolsCount: number;
+    serverVersion: string;
+    port: number;
+    networkInterfaces: Array<{ name: string; address: string }>;
+  }>({
     tlsEnabled: false,
     mcpEnabled: true,
     mcpToolsCount: 0,
     serverVersion: '',
+    port: Number(window.location.port) || 8787,
+    networkInterfaces: [],
   });
   const [token, setToken] = useState(() => {
     try {
@@ -205,7 +214,7 @@ export const App: React.FC = () => {
     }
   }, [showToast]);
 
-  useEffect(() => {
+  const refreshServerInfo = useCallback(() => {
     fetch('/api/v1/info')
       .then((r) => r.json())
       .then((info) =>
@@ -214,10 +223,16 @@ export const App: React.FC = () => {
           mcpEnabled: Boolean(info.mcpEnabled),
           mcpToolsCount: Number(info.mcpToolsCount || 0),
           serverVersion: String(info.serverVersion || ''),
+          port: Number(info.port) || Number(window.location.port) || 8787,
+          networkInterfaces: Array.isArray(info.networkInterfaces) ? info.networkInterfaces : [],
         }),
       )
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    refreshServerInfo();
+  }, [refreshServerInfo]);
 
   useEffect(() => {
     if (status === 'connected' && selectedDeviceId) {
@@ -338,7 +353,10 @@ export const App: React.FC = () => {
         onRefresh={() => {
           if (selectedDeviceId) void loadDeviceData(selectedDeviceId);
         }}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={() => {
+          refreshServerInfo();
+          setSettingsOpen(true);
+        }}
       />
 
       <div className="workspace">
@@ -804,6 +822,9 @@ export const App: React.FC = () => {
           t={t}
           token={token}
           hasDevice={status === 'connected' && Boolean(selectedDeviceId)}
+          serverPort={serverInfo.port}
+          tlsEnabled={serverInfo.tlsEnabled}
+          networkInterfaces={serverInfo.networkInterfaces}
           onClose={() => setSettingsOpen(false)}
           onRotateToken={async (newToken) => {
             const resp = await fetch('/api/v1/settings/token', {
