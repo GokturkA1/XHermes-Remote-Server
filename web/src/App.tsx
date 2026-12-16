@@ -95,6 +95,8 @@ export const App: React.FC = () => {
   const logIdRef = useRef(0);
   const refreshSeqRef = useRef(0);
   const selectedDeviceRef = useRef<string | null>(null);
+  const bundleInstallInFlightRef = useRef(false);
+  const libUploadInFlightRef = useRef(false);
   selectedDeviceRef.current = selectedDeviceId;
 
   const pushConsole = useCallback(
@@ -162,11 +164,31 @@ export const App: React.FC = () => {
       ]);
       if (seq !== refreshSeqRef.current) return;
       setDeviceStatus(st);
-      setScripts(sc.scripts ?? []);
-      setConfigs(cf.configs ?? []);
-      setLibs(lb.libs ?? []);
+      const nextScripts = sc.scripts ?? [];
+      const nextConfigs = cf.configs ?? [];
+      const nextLibs = lb.libs ?? [];
+      const nextBundles = bn.bundles ?? [];
+      setScripts(nextScripts);
+      setConfigs(nextConfigs);
+      setLibs(nextLibs);
       setDeviceAbi(lb.deviceAbi ?? '');
-      setBundles(bn.bundles ?? []);
+      setBundles(nextBundles);
+      setSelection((cur) => {
+        if (cur.kind === 'lib' && !cur.readOnly) {
+          const updatedLib = nextLibs.find((l) => l.id === cur.lib.id);
+          return updatedLib ? { kind: 'lib', lib: updatedLib } : { kind: 'welcome' };
+        }
+        if (cur.kind === 'bundle' && !nextBundles.some((b) => b.id === cur.id)) {
+          return { kind: 'welcome' };
+        }
+        if (cur.kind === 'script' && !nextScripts.some((s) => s.id === cur.id)) {
+          return { kind: 'welcome' };
+        }
+        if (cur.kind === 'config' && cur.id && !nextConfigs.some((c) => c.id === cur.id)) {
+          return { kind: 'config', id: null };
+        }
+        return cur;
+      });
       setHookedPackages(
         ((hk as any).hooked ?? (hk as any).packages ?? [])
           .map((item: any) => (typeof item === 'string' ? item : item?.packageName))
@@ -359,7 +381,8 @@ export const App: React.FC = () => {
           }}
           onSelectBundle={(b) => setSelection({ kind: 'bundle', id: b.id })}
           onInstallBundle={async (file) => {
-            if (!selectedDeviceId) return;
+            if (!selectedDeviceId || bundleInstallInFlightRef.current) return;
+            bundleInstallInFlightRef.current = true;
             try {
               const base64Data = await fileToBase64(file);
               await clientRef.current!.request('bundles.install', { deviceId: selectedDeviceId, base64Data });
@@ -367,6 +390,8 @@ export const App: React.FC = () => {
               showToast(t('bundles.installed'));
             } catch (err: unknown) {
               showToast(err instanceof Error ? err.message : String(err), 'err');
+            } finally {
+              bundleInstallInFlightRef.current = false;
             }
           }}
           onSelectConfig={(c) => setSelection({ kind: 'config', id: c.id })}
@@ -414,10 +439,14 @@ export const App: React.FC = () => {
           }}
           onSelectLib={(lib) => setSelection({ kind: 'lib', lib })}
           onUploadLib={async (file, meta: { name: string; abi: NativeAbi; loadStage: LibraryLoadStage; exportHint: string }) => {
-            if (!selectedDeviceId) return;
+            if (!selectedDeviceId || libUploadInFlightRef.current) return;
+            libUploadInFlightRef.current = true;
             try {
               const base64Data = await fileToBase64(file);
-              const id = `lib-${crypto.randomUUID().slice(0, 8)}`;
+              const existingLib = libs.find(
+                (l) => String(l.fileName || '').toLowerCase() === file.name.toLowerCase(),
+              );
+              const id = existingLib?.id ?? `lib-${crypto.randomUUID().slice(0, 8)}`;
               await clientRef.current!.request('libs.upload', {
                 deviceId: selectedDeviceId,
                 lib: {
@@ -435,6 +464,8 @@ export const App: React.FC = () => {
               showToast(`${meta.name} uploaded`);
             } catch (err: unknown) {
               showToast(err instanceof Error ? err.message : String(err), 'err');
+            } finally {
+              libUploadInFlightRef.current = false;
             }
           }}
         />
@@ -633,17 +664,29 @@ export const App: React.FC = () => {
                 }}
                 onAddPackage={async (packageName) => {
                   if (!selectedDeviceId) return;
-                  const id = `cfg-${crypto.randomUUID().slice(0, 8)}`;
-                  await clientRef.current!.request('configs.upsert', {
-                    deviceId: selectedDeviceId,
-                    config: { id, packageName, enabled: true },
-                  });
-                  await loadDeviceData(selectedDeviceId);
-                  setSelection({ kind: 'config', id });
+                  try {
+                    const existing = configs.find(
+                      (c) => String((c as any).targetPackage || c.packageName || '').trim() === packageName.trim(),
+                    );
+                    if (existing) {
+                      setSelection({ kind: 'config', id: existing.id });
+                      return;
+                    }
+                    const id = `cfg-${crypto.randomUUID().slice(0, 8)}`;
+                    await clientRef.current!.request('configs.upsert', {
+                      deviceId: selectedDeviceId,
+                      config: { id, targetPackage: packageName, packageName, enabled: true } as any,
+                    });
+                    await loadDeviceData(selectedDeviceId);
+                    setSelection({ kind: 'config', id });
+                  } catch (err: unknown) {
+                    showToast(err instanceof Error ? err.message : String(err), 'err');
+                  }
                 }}
               />
             ) : selection.kind === 'lib' ? (
               <LibDetailView
+                key={selection.lib.id}
                 t={t}
                 lib={selection.lib}
                 readOnly={selection.readOnly}

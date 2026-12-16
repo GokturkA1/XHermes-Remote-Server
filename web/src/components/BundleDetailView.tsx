@@ -39,6 +39,7 @@ export const BundleDetailView: React.FC<BundleDetailViewProps> = ({
   const [showPost, setShowPost] = useState(false);
   const [showRaw, setShowRaw] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     setOptionValues(bundle.optionValues ?? {});
@@ -121,8 +122,21 @@ export const BundleDetailView: React.FC<BundleDetailViewProps> = ({
             <button type="button" className="secondary small" onClick={() => onForceStopTarget(bundle.targetPackage)}>
               ⏹ {t('apps.forceStop')}
             </button>
-            <button type="button" className="danger small" onClick={() => onDelete(bundle.id)}>
-              {t('bundles.uninstall')}
+            <button
+              type="button"
+              className="danger small"
+              disabled={deleting}
+              onClick={async () => {
+                if (deleting) return;
+                setDeleting(true);
+                try {
+                  await onDelete(bundle.id);
+                } finally {
+                  setDeleting(false);
+                }
+              }}
+            >
+              {deleting ? t('common.deleting') : t('bundles.uninstall')}
             </button>
           </div>
         </div>

@@ -20,6 +20,7 @@ export const LibDetailView: React.FC<LibDetailViewProps> = ({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -59,8 +60,21 @@ export const LibDetailView: React.FC<LibDetailViewProps> = ({
           </div>
         </div>
         {!readOnly && onDelete && (
-          <button type="button" className="danger" onClick={() => onDelete(lib.id)}>
-            {t('libs.delete')}
+          <button
+            type="button"
+            className="danger"
+            disabled={deleting}
+            onClick={async () => {
+              if (deleting) return;
+              setDeleting(true);
+              try {
+                await onDelete(lib.id);
+              } finally {
+                setDeleting(false);
+              }
+            }}
+          >
+            {deleting ? t('common.deleting') : t('libs.delete')}
           </button>
         )}
       </div>

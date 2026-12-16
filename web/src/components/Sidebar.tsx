@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import type {
   DeviceSummary,
   DynamicLibraryItem,
@@ -10,6 +10,7 @@ import type {
   ScriptItem,
   ScriptType,
 } from '../../../src/protocol/types';
+import { ToggleSwitch } from './ToggleSwitch';
 
 export type SidebarTab = 'scripts' | 'bundles' | 'configs' | 'libs';
 
@@ -69,16 +70,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [scriptSearch, setScriptSearch] = useState('');
   const [newScriptName, setNewScriptName] = useState('');
   const [newScriptType, setNewScriptType] = useState<ScriptType>('pre');
+  const [creatingScript, setCreatingScript] = useState(false);
 
   const [bundleFile, setBundleFile] = useState<File | null>(null);
+  const [installingBundle, setInstallingBundle] = useState(false);
+  const installingBundleRef = useRef(false);
+  const bundleInputRef = useRef<HTMLInputElement | null>(null);
+
   const [configSearch, setConfigSearch] = useState('');
   const [newPkg, setNewPkg] = useState('');
+  const [addingPkg, setAddingPkg] = useState(false);
 
   const [soFile, setSoFile] = useState<File | null>(null);
   const [soName, setSoName] = useState('');
   const [soExport, setSoExport] = useState('');
   const [soAbi, setSoAbi] = useState<NativeAbi>('arm64-v8a');
   const [soStage, setSoStage] = useState<LibraryLoadStage>('before_bundle');
+  const [uploadingLib, setUploadingLib] = useState(false);
+  const uploadingLibRef = useRef(false);
+  const soInputRef = useRef<HTMLInputElement | null>(null);
 
   const hasDevice = connected && Boolean(selectedDeviceId);
 
@@ -186,10 +196,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <button
                 type="button"
                 className="small"
-                disabled={!hasDevice || !newScriptName.trim()}
+                disabled={!hasDevice || !newScriptName.trim() || creatingScript}
                 onClick={async () => {
-                  await onCreateScript(newScriptName.trim(), newScriptType);
-                  setNewScriptName('');
+                  if (creatingScript || !newScriptName.trim()) return;
+                  setCreatingScript(true);
+                  try {
+                    await onCreateScript(newScriptName.trim(), newScriptType);
+                    setNewScriptName('');
+                  } finally {
+                    setCreatingScript(false);
+                  }
                 }}
               >
                 {t('scripts.create')}
@@ -235,22 +251,33 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <div className="dz-title">{t('bundles.dropTitle')}</div>
               <div className="dz-sub">{bundleFile ? bundleFile.name : t('bundles.dropSub')}</div>
               <input
+                ref={bundleInputRef}
                 type="file"
                 accept=".xhermes,.zip"
+                disabled={installingBundle}
                 onChange={(e) => setBundleFile(e.target.files?.[0] ?? null)}
               />
             </label>
             <button
               type="button"
               className="small"
-              disabled={!hasDevice || !bundleFile}
+              disabled={!hasDevice || !bundleFile || installingBundle}
               onClick={async () => {
-                if (!bundleFile) return;
-                await onInstallBundle(bundleFile);
-                setBundleFile(null);
+                if (!bundleFile || installingBundleRef.current) return;
+                installingBundleRef.current = true;
+                setInstallingBundle(true);
+                const fileToInstall = bundleFile;
+                try {
+                  await onInstallBundle(fileToInstall);
+                  setBundleFile(null);
+                  if (bundleInputRef.current) bundleInputRef.current.value = '';
+                } finally {
+                  installingBundleRef.current = false;
+                  setInstallingBundle(false);
+                }
               }}
             >
-              {t('bundles.install')}
+              {installingBundle ? t('bundles.installing') : t('bundles.install')}
             </button>
           </div>
 
@@ -300,10 +327,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <button
               type="button"
               className="small"
-              disabled={!hasDevice || !newPkg.trim()}
+              disabled={!hasDevice || !newPkg.trim() || addingPkg}
               onClick={async () => {
-                await onAddPackage(newPkg.trim());
-                setNewPkg('');
+                if (addingPkg || !newPkg.trim()) return;
+                setAddingPkg(true);
+                try {
+                  await onAddPackage(newPkg.trim());
+                  setNewPkg('');
+                } finally {
+                  setAddingPkg(false);
+                }
               }}
             >
               {t('apps.add')}
@@ -327,29 +360,38 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     }}
                   >
                     <div className="item-title">
-                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{pkg}</span>
-                      <span className={`pill ${cfg.enabled ? 'ok' : ''}`} style={{ flexShrink: 0 }}>
-                        {cfg.enabled ? t('bundles.toggleOn') : t('bundles.toggleOff')}
+                      <span
+                        title={pkg}
+                        style={{ minWidth: 0, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                      >
+                        {pkg}
+                      </span>
+                      <span
+                        onClick={(e) => e.stopPropagation()}
+                        onKeyDown={(e) => e.stopPropagation()}
+                        style={{ flexShrink: 0 }}
+                      >
+                        <ToggleSwitch
+                          checked={Boolean(cfg.enabled)}
+                          onChange={(next) => void onToggleConfigEnabled(cfg, next)}
+                        />
                       </span>
                     </div>
                     <div
                       className="row"
-                      style={{ marginTop: 6, justifyContent: 'space-between', gap: 6 }}
+                      style={{ marginTop: 6, justifyContent: 'space-between', alignItems: 'center', gap: 6 }}
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <button
-                        type="button"
-                        className={`small ${cfg.enabled ? 'secondary' : 'success'}`}
-                        onClick={() => void onToggleConfigEnabled(cfg, !cfg.enabled)}
-                      >
-                        {cfg.enabled ? t('bundles.toggleOff') : t('bundles.toggleOn')}
-                      </button>
+                      <span className={`pill ${cfg.enabled ? 'ok' : ''}`} style={{ flexShrink: 0 }}>
+                        {cfg.enabled ? t('bundles.toggleOn') : t('bundles.toggleOff')}
+                      </span>
                       <button
                         type="button"
                         className="small secondary"
                         disabled={!pkg}
                         title={t('apps.restart')}
                         onClick={() => void onRestartPackage(pkg)}
+                        style={{ flexShrink: 0 }}
                       >
                         ↻ {t('apps.restart')}
                       </button>
@@ -380,8 +422,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <div className="dz-title">{t('libs.dropTitle')}</div>
               <div className="dz-sub">{soFile ? soFile.name : t('libs.dropSub')}</div>
               <input
+                ref={soInputRef}
                 type="file"
                 accept=".so"
+                disabled={uploadingLib}
                 onChange={(e) => {
                   const f = e.target.files?.[0] ?? null;
                   setSoFile(f);
@@ -420,21 +464,32 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <button
               type="button"
               className="small"
-              disabled={!hasDevice || !soFile}
+              disabled={!hasDevice || !soFile || uploadingLib}
               onClick={async () => {
-                if (!soFile) return;
-                await onUploadLib(soFile, {
-                  name: soName.trim() || soFile.name,
-                  abi: soAbi,
-                  loadStage: soStage,
-                  exportHint: soExport.trim(),
-                });
-                setSoFile(null);
-                setSoName('');
-                setSoExport('');
+                if (!soFile || uploadingLibRef.current) return;
+                uploadingLibRef.current = true;
+                setUploadingLib(true);
+                const fileToUpload = soFile;
+                const displayName = soName.trim() || fileToUpload.name;
+                const hint = soExport.trim();
+                try {
+                  await onUploadLib(fileToUpload, {
+                    name: displayName,
+                    abi: soAbi,
+                    loadStage: soStage,
+                    exportHint: hint,
+                  });
+                  setSoFile(null);
+                  setSoName('');
+                  setSoExport('');
+                  if (soInputRef.current) soInputRef.current.value = '';
+                } finally {
+                  uploadingLibRef.current = false;
+                  setUploadingLib(false);
+                }
               }}
             >
-              {t('libs.upload')}
+              {uploadingLib ? t('libs.uploading') : t('libs.upload')}
             </button>
           </div>
 

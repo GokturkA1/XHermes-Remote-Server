@@ -37,6 +37,7 @@ export const DICT: Record<Lang, Record<string, string>> = {
     'bundles.dropTitle': '.xhermes paketini sürükleyip bırakın',
     'bundles.dropSub': 'veya dosya seçmek için tıklayın',
     'bundles.install': 'Modülü Cihaza Kur',
+    'bundles.installing': 'Kuruluyor...',
     'bundles.empty': 'Yüklü modül yok',
     'bundles.options': 'Modül Ayarları',
     'bundles.saveOptions': 'Ayarları Kaydet',
@@ -97,6 +98,7 @@ export const DICT: Record<Lang, Record<string, string>> = {
     'libs.displayName': 'Görünen ad (örn: libvivox.so)',
     'libs.exportHint': 'Hermes export (opsiyonel)',
     'libs.upload': 'Cihaza Yükle',
+    'libs.uploading': 'Yükleniyor...',
     'libs.empty': 'Yüklü .so kütüphanesi yok',
     'libs.symbols': 'ELF Dışa Aktarılan Semboller',
     'libs.loadingSymbols': 'ELF sembolleri yükleniyor...',
@@ -133,6 +135,7 @@ export const DICT: Record<Lang, Record<string, string>> = {
     'common.none': 'Yok',
     'common.cancel': 'İptal',
     'common.confirm': 'Onayla',
+    'common.deleting': 'Siliniyor...',
   },
   en: {
     'brand.subtitle': 'Remote Management Studio',
@@ -170,6 +173,7 @@ export const DICT: Record<Lang, Record<string, string>> = {
     'bundles.dropTitle': 'Drag & drop a .xhermes package',
     'bundles.dropSub': 'or click to select a file',
     'bundles.install': 'Install Module to Device',
+    'bundles.installing': 'Installing...',
     'bundles.empty': 'No modules installed',
     'bundles.options': 'Module Options',
     'bundles.saveOptions': 'Save Options',
@@ -230,6 +234,7 @@ export const DICT: Record<Lang, Record<string, string>> = {
     'libs.displayName': 'Display name (e.g. libvivox.so)',
     'libs.exportHint': 'Hermes export hint (optional)',
     'libs.upload': 'Upload to Device',
+    'libs.uploading': 'Uploading...',
     'libs.empty': 'No .so libraries uploaded',
     'libs.symbols': 'ELF Exported Symbols',
     'libs.loadingSymbols': 'Loading ELF symbols...',
@@ -266,6 +271,7 @@ export const DICT: Record<Lang, Record<string, string>> = {
     'common.none': 'None',
     'common.cancel': 'Cancel',
     'common.confirm': 'Confirm',
+    'common.deleting': 'Deleting...',
   },
 };
 
